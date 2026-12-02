@@ -1,6 +1,6 @@
 import { Label } from "@/ui/label";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ActivityIcon, NetworkIcon, PlusIcon, RefreshCwIcon, ServerIcon, ZapIcon } from "lucide-react";
+import { ActivityIcon, RotateCcwIcon, NetworkIcon, PlusIcon, RefreshCwIcon, ServerIcon, ZapIcon } from "lucide-react";
 import { ExportDialog } from "@/backup/ExportDialog";
 import { useImport } from "@/backup/useImport";
 import { ShareDialog } from "./ShareDialog";
@@ -8,6 +8,7 @@ import type { ConfigFocus } from "@/configLocate";
 import { invalidate, type Resource } from "@/lib/resource";
 import { useWriteQueue } from "@/lib/writeQueue";
 import { useNav, useNavParams } from "@/nav";
+import { useConnections } from "@/connection/ConnectionProvider";
 import { Banner } from "@/ui/banner";
 import { Button } from "@/ui/button";
 import { Count } from "@/ui/count";
@@ -49,6 +50,8 @@ import { formFromView, sheetPrefill, toInput } from "./upstreamForm";
 import { upstreamsPageText } from "./UpstreamsPage.i18n";
 import { CostFigure } from "@/CostFigure";
 import { UpstreamTable, problemsOf } from "./UpstreamTable";
+import { readUpstreamOrder, sortUpstreams } from "./upstreamOrder";
+import { upstreamOrderText } from "./upstreamOrder.i18n";
 import { NextClientsHint } from "@/guide/PageHints";
 import { SyncConflictBanner } from "@/sync/Notices";
 import { releaseImportLink } from "@/import/link";
@@ -91,7 +94,7 @@ type DialogState =
  * 上游、代理、价目表描述出站侧的三个方面 —— 请求发往哪个服务、经过哪条网络路径、
  * 按什么价格结算 —— 而代理和价目表只被上游引用，所以放在同一页里，引用关系在
  * 页内闭合。别名是同一个模型在各个上游的不同名称，也只和上游的模型清单打交道。
- * **列表只读**，新建与编辑都在对话框里完成，一次保存一个版本。
+ * 新建与编辑在对话框里完成，列表可以拖动调整显示顺序。
  * 「这些上游实际表现如何」不另起一个标签：最近 7 天体检标出的偏差直接写在上游表那一行，
  * 判断一个上游去留的地方就看得到证据。
  *
@@ -112,6 +115,24 @@ export default function UpstreamsPage({
   const c = useText(commonText);
   const at = useText(aliasesText);
   const nav = useNav();
+  const { view: connection } = useConnections();
+  const orderText = useText(upstreamOrderText);
+  const orderKey = `upstreams.order.${connection?.data_dir ?? ""}.${connection?.current ?? "local"}`;
+  const [localOrder, setLocalOrder] = useState<{ key: string; names: string[] } | null>(null);
+  const storedOrder = useMemo(() => readUpstreamOrder(orderKey), [orderKey]);
+  const savedOrder = localOrder?.key === orderKey ? localOrder.names : storedOrder;
+
+  function saveOrder(order: string[]) {
+    const known = new Set(ov.providers.map((provider) => provider.name));
+    const names = order.filter((name) => known.has(name));
+    try {
+      window.localStorage.setItem(orderKey, JSON.stringify(names));
+      setLocalOrder({ key: orderKey, names });
+    } catch {
+      notify.error(orderText.storageError);
+    }
+  }
+
   const configVersion = ov.config_version;
   /** 这一页上的启停排成一队，见 `toggle` */
   const queue = useWriteQueue(configVersion);
@@ -157,6 +178,18 @@ export default function UpstreamsPage({
       return next;
     });
   }, [ov.providers, pendingDisabled]);
+  const orderedProviders = useMemo(() => sortUpstreams(providers, savedOrder), [providers, savedOrder]);
+  useEffect(() => {
+    const known = new Set(ov.providers.map((provider) => provider.name));
+    const names = savedOrder.filter((name) => known.has(name));
+    if (names.length === savedOrder.length) return;
+    try {
+      window.localStorage.setItem(orderKey, JSON.stringify(names));
+      setLocalOrder({ key: orderKey, names });
+    } catch {
+      // A read-only store still allows us to render the reordered list.
+    }
+  }, [ov.providers, orderKey, savedOrder]);
 
   /*
     别的页和命令面板送来的（见 nav.tsx）。带着一个上游名打开：切到上游标签，那一行滚进
@@ -360,6 +393,10 @@ export default function UpstreamsPage({
             />
           </>
         )}
+        {savedOrder.length > 0 && (
+          <HeaderAction icon={<RotateCcwIcon />} label={orderText.reset}
+            onClick={() => saveOrder([])} />
+        )}
         {picked.length > 0 && (
           <Button size="sm" variant="outline" onClick={() => exportProviders(picked)}>
             {t.exportSelected(picked.length)}
@@ -490,7 +527,8 @@ export default function UpstreamsPage({
             />
           ) : (
             <UpstreamTable
-              providers={providers}
+              providers={orderedProviders}
+              onReorder={providers.length > 1 ? saveOrder : undefined}
               stats={stats}
               health={health.data}
               since={since}

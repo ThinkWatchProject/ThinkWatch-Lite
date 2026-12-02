@@ -1,4 +1,21 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
+import { move } from "./model";
+import { startRowDragPreview } from "./rowDragPreview";
+
+const ROW_DRAG_THRESHOLD = 6;
+const ROW_CONTROLS = [
+  "button", "input", "select", "textarea", "a[href]", "summary",
+  "[role=button]", "[role=checkbox]", "[role=switch]", "[role=combobox]",
+  "[contenteditable=true]", "[data-no-reorder]",
+].join(",");
+
+interface DragGesture {
+  pointerId: number;
+  x: number;
+  y: number;
+  index: number;
+  active: boolean;
+}
 
 /**
  * 拖动把手调整一张列表的顺序。
@@ -10,58 +27,103 @@ import { useRef, useState, type PointerEvent } from "react";
  * `scope`：一页上有好几张能各自排序的表时，各给一个名字，行上再标
  * `data-reorder-scope={scope}`。只认同一张表里的行：拖到别的表上等于没放下。
  */
-export function useReorder(onMove: (from: number, to: number) => void, scope?: string) {
-  const from = useRef<number | null>(null);
+export function useReorder(onMove: (from: number, to: number) => void, scope?: string, wholeRow = false) {
+  const rowSelector = () => scope === undefined
+    ? "[data-reorder-row]"
+    : `[data-reorder-row][data-reorder-scope="${CSS.escape(scope)}"]`;
+  const gesture = useRef<DragGesture | null>(null);
+  const suppressClick = useRef(false);
+  const preview = useRef<ReturnType<typeof startRowDragPreview>>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   /** 放下时会落到哪个位置之前（等于长度时是末尾） */
   const [target, setTarget] = useState<number | null>(null);
 
+  useEffect(() => () => preview.current?.dispose(), []);
+
   function locate(e: PointerEvent): number | null {
-    const row = scope === undefined ? "[data-reorder-row]" : `[data-reorder-row][data-reorder-scope="${CSS.escape(scope)}"]`;
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(row);
+    if (preview.current) return preview.current.move(e.clientX, e.clientY);
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(rowSelector());
     if (!el) return null;
     const i = Number(el.dataset.reorderRow);
     const r = el.getBoundingClientRect();
     return e.clientY < r.top + r.height / 2 ? i : i + 1;
   }
 
+  function clear() {
+    preview.current?.finish();
+    preview.current = null;
+    gesture.current = null;
+    setDragging(null);
+    setTarget(null);
+  }
+
+  function activate(e: PointerEvent<HTMLElement>, drag: DragGesture, index: number) {
+    e.preventDefault();
+    drag.active = true;
+    drag.index = index;
+    if (wholeRow) preview.current = startRowDragPreview(e.currentTarget, rowSelector(), index, drag.y, setTarget);
+    setDragging(index);
+  }
+
+  function cancel(e: PointerEvent<HTMLElement>) {
+    if (gesture.current?.pointerId === e.pointerId) clear();
+  }
+
   function handle(i: number) {
     return {
       onPointerDown: (e: PointerEvent<HTMLElement>) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
+        if (e.button !== 0 || !e.isPrimary || gesture.current) return;
+        suppressClick.current = false;
+        const target = e.target instanceof Element ? e.target : e.currentTarget;
+        if (wholeRow && (
+          e.pointerType === "touch" ||
+          !e.currentTarget.contains(target) ||
+          target.closest(ROW_CONTROLS)
+        )) return;
+
+        const drag = { pointerId: e.pointerId, index: i, x: e.clientX, y: e.clientY, active: false };
+        gesture.current = drag;
         try {
-          // 把后续的移动都交给把手，指针离开它也不丢
-          e.currentTarget.setPointerCapture(e.pointerId);
+          // Preserve the original hit target for clicks that never become drags.
+          (wholeRow ? target : e.currentTarget).setPointerCapture(e.pointerId);
         } catch {
-          // 指针已经不在了（比如刚按下就被系统取消）：照常开始，松开时会结束
+          // A pointer canceled by the system may no longer be capturable.
         }
-        from.current = i;
-        setDragging(i);
-        setTarget(null);
+        if (!wholeRow) activate(e, drag, i);
       },
       onPointerMove: (e: PointerEvent<HTMLElement>) => {
-        if (from.current == null) return;
+        const drag = gesture.current;
+        if (!drag || drag.pointerId !== e.pointerId) return;
+        if (!drag.active) {
+          if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < ROW_DRAG_THRESHOLD) return;
+          activate(e, drag, i);
+        }
         setTarget(locate(e));
       },
       onPointerUp: (e: PointerEvent<HTMLElement>) => {
-        const start = from.current;
-        from.current = null;
-        setDragging(null);
-        setTarget(null);
-        if (start == null) return;
+        const drag = gesture.current;
+        if (!drag || drag.pointerId !== e.pointerId) return;
+        if (!drag.active) {
+          gesture.current = null;
+          return;
+        }
         const to = locate(e);
-        if (to == null) return;
-        // 落在自己前后等于没动；往后挪时，拿走自己之后下标要减一
-        const dest = to > start ? to - 1 : to;
-        if (dest !== start) onMove(start, dest);
+        suppressClick.current = wholeRow;
+        clear();
+        if (to === null) return;
+        // 往后挪时，拿走自己之后下标要减一。
+        const dest = to > drag.index ? to - 1 : to;
+        if (dest !== drag.index) onMove(drag.index, dest);
       },
-      onPointerCancel: () => {
-        from.current = null;
-        setDragging(null);
-        setTarget(null);
-      },
-      style: { cursor: dragging === i ? "grabbing" : "grab", touchAction: "none" as const },
+      onPointerCancel: cancel,
+      onLostPointerCapture: cancel,
+      onClickCapture: wholeRow ? (e: MouseEvent<HTMLElement>) => {
+        if (!suppressClick.current || e.detail === 0) return;
+        suppressClick.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      } : undefined,
+      style: wholeRow ? undefined : { cursor: dragging === i ? "grabbing" : "grab", touchAction: "none" as const },
     };
   }
 
@@ -75,4 +137,94 @@ export function useReorder(onMove: (from: number, to: number) => void, scope?: s
   }
 
   return { handle, dragging, marker };
+}
+
+/** 能排序的表里的一行：第几个、共几个，拖动把手，上移下移 */
+export interface RowSort {
+  index: number;
+  count: number;
+  /** 行上标的：`useReorder` 按它认是哪一行、是不是这一张表的 */
+  attrs: { "data-reorder-row": number; "data-reorder-scope": string };
+  handle: ReturnType<ReturnType<typeof useReorder>["handle"]>;
+  mark: "before" | "after" | null;
+  dragging: boolean;
+  move: (d: -1 | 1) => void;
+}
+
+/**
+ * 一张能排序的表：拖动把手、行菜单的上移下移、在行上按 Alt+↑/↓。`onReorder` 没给就不能排。
+ *
+ * **拖动中画的是按下把手那一刻的列表。**这一页跟着请求刷新，拖到一半来了新数据（新装了
+ * 一个、有一个不见了）的话，行的进出场动画会把行挤来挤去，放下时的下标也对不上；放下
+ * 之后才换成新的。
+ *
+ * 用键盘挪的那一行重新排过之后可能丢了焦点（React 挪的是它所在的那个节点）：焦点丢了
+ * 就还给它
+ */
+export function useSortable<T>(
+  items: T[],
+  idOf: (item: T) => string,
+  onReorder: ((ids: string[]) => void) | undefined,
+  { wholeRow = false }: { wholeRow?: boolean } = {},
+) {
+  const scope = useId();
+  const table = useRef<HTMLTableElement>(null);
+  const [frozen, setFrozen] = useState<T[] | null>(null);
+  const latest = useRef<string[]>([]);
+  const commit = (ids: string[], focus?: string) => {
+    onReorder?.(ids);
+    if (focus === undefined) return;
+    requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && a.isConnected) return;
+      table.current?.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(focus)}"]`)?.focus();
+    });
+  };
+  const reorder = useReorder((from, to) => commit(move(latest.current, from, to)), scope, wholeRow);
+  const dragging = reorder.dragging !== null;
+  if (dragging && frozen === null) setFrozen(items);
+  else if (!dragging && frozen !== null) setFrozen(null);
+  const list = (dragging ? frozen : null) ?? items;
+  const ids = list.map(idOf);
+  latest.current = ids;
+  const sortOf = (id: string): RowSort | undefined => {
+    if (!onReorder) return undefined;
+    const i = ids.indexOf(id);
+    // 正在淡出的那一行已经不在列表里：不能再拖、再挪
+    if (i < 0) return undefined;
+    return {
+      index: i,
+      count: ids.length,
+      attrs: { "data-reorder-row": i, "data-reorder-scope": scope },
+      handle: reorder.handle(i),
+      mark: reorder.marker(i, ids.length),
+      dragging: reorder.dragging === i,
+      move: (d) => {
+        const j = i + d;
+        if (j < 0 || j >= ids.length) return;
+        commit(move(ids, i, j), id);
+      },
+    };
+  };
+  return { list, table, sortOf };
+}
+
+/** 拖动中：被拖的那一行淡下去，放下的位置画一条线（和路由规则一样） */
+export const sortRow = (sort: RowSort | undefined) =>
+  sort && [
+    sort.dragging && "opacity-50",
+    sort.mark === "before" && "shadow-[inset_0_2px_0_var(--color-foreground)]",
+    sort.mark === "after" && "shadow-[inset_0_-2px_0_var(--color-foreground)]",
+  ];
+
+/** 行上的按键：Alt+↑/↓ 上移下移，其余照 `openable` */
+export function sortKeys<T extends Element>(sort: RowSort | undefined, onKeyDown: (e: KeyboardEvent<T>) => void) {
+  return (e: KeyboardEvent<T>) => {
+    if (sort && e.target === e.currentTarget && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      sort.move(e.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+    onKeyDown(e);
+  };
 }

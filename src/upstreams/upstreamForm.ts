@@ -123,6 +123,8 @@ export interface UpstreamForm {
   /** API 密钥，可以写 `${变量名}`。空 = 没有密钥 */
   key: string;
   headers: HeaderRow[];
+  extraBody: string;
+  useClientPromptCacheKey: boolean;
   /** 编辑时回填的 OAuth 凭据。表单里这几项和它一样，就交「保持原样」 */
   oauthSaved: OAuthFields | null;
   oauthRefresh: string;
@@ -393,6 +395,8 @@ export function blankForm(): UpstreamForm {
     authMode: "key",
     key: "",
     headers: [],
+    extraBody: "",
+    useClientPromptCacheKey: false,
     oauthSaved: null,
     oauthRefresh: "",
     oauthEndpoint: "",
@@ -478,6 +482,8 @@ export function formFromView(p: ProviderView): UpstreamForm {
     authMode,
     key: p.key ?? "",
     headers: (p.headers ?? []).map((h) => headerRow(h.name, h.value)),
+    extraBody: p.extra_body ? JSON.stringify(p.extra_body, null, 2) : "",
+    useClientPromptCacheKey: p.use_client_prompt_cache_key === true,
     oauthSaved: p.oauth
       ? {
           endpoint: p.oauth.endpoint,
@@ -744,6 +750,19 @@ function awsInput(f: UpstreamForm): AwsKeys | undefined {
  * 编辑时认证方式是账号登录：密钥那一栏不显示，配置里的那把**原样交回** —— core 见密钥
  * 没变，就还记着它是登录换来的；不交就是把密钥删了
  */
+export function parseExtraBody(text: string): Record<string, unknown> | undefined {
+  if (text.trim() === "") return {};
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+      return value as Record<string, unknown>;
+    }
+  } catch {
+    // The form reports a syntax error and will not save.
+  }
+  return undefined;
+}
+
 export function toInput(f: UpstreamForm): ProviderInput {
   const balance = f.balance ?? presetById(f.preset).balance;
   const sendKey = fieldRules(f).key || (f.saved != null && authModeOf(f) === "account");
@@ -753,6 +772,8 @@ export function toInput(f: UpstreamForm): ProviderInput {
     ...(balance ? { balance } : {}),
     key: sendKey ? f.key.trim() || undefined : undefined,
     headers: headerInputs(f),
+    extra_body: parseExtraBody(f.extraBody),
+    use_client_prompt_cache_key: f.useClientPromptCacheKey,
     oauth: oauthChange(f),
     aws: awsInput(f),
     protocol: f.protocol || undefined,
@@ -780,6 +801,8 @@ export function toInput(f: UpstreamForm): ProviderInput {
 export function advancedNonDefault(f: UpstreamForm): boolean {
   return (
     f.headers.some((h) => h.name.trim() !== "" || h.value.trim() !== "") ||
+    f.extraBody.trim() !== "" ||
+    f.useClientPromptCacheKey ||
     f.forwardClientIdentity ||
     f.onProxyFail !== "fail" ||
     f.maxConcurrent.trim() !== "" ||
@@ -906,6 +929,7 @@ export function connectionMissing(
     if (header === "") return t.headerName;
     if (r.value.trim() === "") return t.headerValue(header);
   }
+  if (!parseExtraBody(f.extraBody)) return t.extraBodyInvalid;
   if (concurrencyOf(f) === undefined) return t.concurrency;
   if (minSpeedBad(f)) return t.minSpeed;
   if (minSpeedWindowBad(f)) return t.minSpeedWindow;
