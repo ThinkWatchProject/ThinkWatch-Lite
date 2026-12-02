@@ -1,6 +1,6 @@
 import { routeConfirmText } from "./RouteConfirmDialogs.i18n";
-import { Fragment, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { FlaskConicalIcon, GripVerticalIcon, PlusIcon } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { FlaskConicalIcon, PlusIcon } from "lucide-react";
 import { AliasMark } from "@/aliases/AliasMark";
 import { Badge } from "@/ui/badge";
 import { Banner } from "@/ui/banner";
@@ -17,6 +17,7 @@ import {
 import { IconDenied } from "@/ui/icons";
 import { Input } from "@/ui/input";
 import { rowMotion, usePresentList } from "@/ui/motion";
+import { OPENABLE_ROW, openable, stop } from "@/ui/openable";
 import { RowMenu, RowMenuButton, type MenuItems } from "@/ui/row-menu";
 import { EmptyState } from "@/ui/states";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ui/table";
@@ -50,7 +51,7 @@ import { routeDialogText } from "./RouteDialog.i18n";
 import { routingText } from "./routing.i18n";
 import { RuleDialog } from "./RuleDialog";
 import { aliasNamed, inheritedAliases, pinnedText } from "./target";
-import { useReorder } from "./useReorder";
+import { sortRow, useReorder } from "./useReorder";
 import { hitsOfRoute, hitsOfRule, type HitSpan, type RouteHitsWindow } from "./useRouteHits";
 
 export type RouteDialogMode =
@@ -60,9 +61,6 @@ export type RouteDialogMode =
 
 /** 正在编辑的规则：`index` 为空是新加的，放在 `at` */
 type Editing = null | { index: number | null; at: number; draft: RuleDraft };
-
-/** 行尾菜单按钮、拖动把手在行里：点它们不该再冒泡成「打开这条规则」 */
-const stop = (e: MouseEvent | KeyboardEvent) => e.stopPropagation();
 
 /**
  * 新建、编辑、复制路由。
@@ -305,8 +303,7 @@ export function RouteDialog({
                 <Table className="table-fixed">
                   <TableHeader>
                     <TableRow className="bg-surface/60 hover:bg-surface/60">
-                      <TableHead className="w-7 px-0" />
-                      <TableHead className="w-7 px-0">#</TableHead>
+                      <TableHead className="w-9 pl-3">#</TableHead>
                       <TableHead className="w-[26%]">{t.rule}</TableHead>
                       <TableHead>{t.conditions}</TableHead>
                       <TableHead className="w-[30%]">{t.onMatch}</TableHead>
@@ -321,44 +318,27 @@ export function RouteDialog({
                         return (
                           <TableRow key={key} className={rowMotion(presence)}>
                             <TableCell />
-                            <TableCell />
                             <TableCell className="truncate py-2 font-medium">{r.name}</TableCell>
                             <TableCell colSpan={3} />
                           </TableRow>
                         );
                       }
                       const n = notes[i]!;
-                      const mark = reorder.marker(i, rules.length);
                       const items = rowMenu(i);
-                      const edit = () => setEditing({ index: i, at: i, draft: r });
+                      const row = openable(() => setEditing({ index: i, at: i, draft: r }));
+                      const drag = saving ? undefined : reorder.row(i, rules.length, row.onKeyDown);
                       return (
                         <RowMenu key={key} items={items}>
                           <TableRow
-                            data-reorder-row={i}
-                            tabIndex={0}
-                            onClick={edit}
-                            onKeyDown={(e) => {
-                              if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                              e.preventDefault();
-                              edit();
-                            }}
+                            {...row}
+                            {...drag}
                             className={cn(
-                              "cursor-pointer outline-none focus-visible:bg-muted/60",
+                              OPENABLE_ROW,
                               rowMotion(presence),
-                              reorder.dragging === i && "opacity-50",
-                              mark === "before" && "shadow-[inset_0_2px_0_var(--color-foreground)]",
-                              mark === "after" && "shadow-[inset_0_-2px_0_var(--color-foreground)]",
+                              sortRow(reorder.state(i, rules.length)),
                             )}
                           >
-                            <TableCell
-                              className="px-0 pl-2 text-muted-foreground/60"
-                              aria-label={t.dragRule(r.name)}
-                              onClick={stop}
-                              {...reorder.handle(i)}
-                            >
-                              <GripVerticalIcon className="size-3.5" />
-                            </TableCell>
-                            <TableCell className="px-0 tw-num text-muted-foreground">{i + 1}</TableCell>
+                            <TableCell className="pl-3 tw-num text-muted-foreground">{i + 1}</TableCell>
                             <TableCell className="py-2">
                               <div className="flex min-w-0 items-center gap-1.5">
                                 <span className="truncate font-medium">{r.name}</span>

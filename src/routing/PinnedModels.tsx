@@ -3,18 +3,21 @@ import { PlusIcon } from "lucide-react";
 import { Button } from "@/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/ui/input-group";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from "@/ui/combobox";
+import { OPENABLE_ROW } from "@/ui/openable";
 import { SelectField, SelectOption } from "@/ui/select-field";
 import { useText } from "@/i18n";
 import { commonText } from "@/i18n/common.i18n";
 import { useResource } from "@/lib/resource";
+import { cn } from "@/lib/utils";
 import type { AliasView, KnownModel, ProviderView } from "@/types";
 import { compact } from "@/format";
 import { modelsKey } from "@/upstreams/data";
 import { api } from "./api";
 import { api as aliasApi } from "@/aliases/api";
 import { pinnedChoices } from "./pinnedChoices";
-import { blankPinned, type PinnedDraft } from "./model";
+import { blankPinned, move, type PinnedDraft } from "./model";
 import { pinnedModelsText } from "./PinnedModels.i18n";
+import { sortRow, useReorder } from "./useReorder";
 
 /**
  * 「转发至 → 指定模型」：几行「上游 + 模型」，按顺序备用。
@@ -38,32 +41,42 @@ export function PinnedModels({
   const aliases = useResource("aliases", aliasApi.aliases, {
     events: ["config_reloaded", "models_changed"],
   }).data?.aliases;
+  const reorder = useReorder((from, to) => onChange(move(value, from, to)));
   const patch = (i: number, p: Partial<PinnedDraft>) =>
     onChange(value.map((x, j) => (j === i ? { ...x, ...p } : x)));
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-col gap-2 rounded-lg border border-border p-2.5">
-        {value.map((p, i) => (
-          <PinnedRow
-            key={p.key}
-            n={i + 1}
-            p={p}
-            providers={providers}
-            known={known}
-            aliases={aliases}
-            onProvider={(provider) =>
-              // 换了上游：新上游也有这个模型就留着，否则清空重选
-              patch(i, {
-                provider,
-                model: known.some((m) => m.id === p.model && !m.alias && m.providers.includes(provider))
-                  ? p.model
-                  : "",
-              })
-            }
-            onModel={(model) => patch(i, { model })}
-            onRemove={() => onChange(value.filter((_, j) => j !== i))}
-          />
-        ))}
+        {value.length > 0 && (
+          <div className="flex flex-col gap-2">
+            {value.map((p, i) => (
+              <div
+                key={p.key}
+                {...reorder.row(i, value.length)}
+                className={cn("flex items-center gap-2", OPENABLE_ROW, sortRow(reorder.state(i, value.length)))}
+              >
+                <PinnedRow
+                  n={i + 1}
+                  p={p}
+                  providers={providers}
+                  known={known}
+                  aliases={aliases}
+                  onProvider={(provider) =>
+                    // 换了上游：新上游也有这个模型就留着，否则清空重选
+                    patch(i, {
+                      provider,
+                      model: known.some((m) => m.id === p.model && !m.alias && m.providers.includes(provider))
+                        ? p.model
+                        : "",
+                    })
+                  }
+                  onModel={(model) => patch(i, { model })}
+                  onRemove={() => onChange(value.filter((_, j) => j !== i))}
+                />
+              </div>
+            ))}
+          </div>
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -115,7 +128,7 @@ function PinnedRow({
   const trigger = useRef<HTMLButtonElement>(null);
   const ctx = inventory?.models.find((r) => r.id === p.model.trim())?.context_window;
   return (
-    <div className="flex items-center gap-2">
+    <>
       <span className="w-3.5 shrink-0 text-right tw-num text-muted-foreground">{n}</span>
       <SelectField
         aria-label={t.provider(n)}
@@ -144,7 +157,7 @@ function PinnedRow({
           return id.toLowerCase().includes(needle) || !!choices.get(id)?.some((name) => name.toLowerCase().includes(needle));
         }}
       >
-        <InputGroup ref={anchor} className="min-w-0 flex-1">
+        <InputGroup ref={anchor} className="min-w-0 flex-1" data-no-reorder>
           <InputGroupInput
             aria-label={t.model}
             placeholder={t.model}
@@ -188,6 +201,6 @@ function PinnedRow({
       <Button variant="ghost" size="xs" className="shrink-0 text-muted-foreground" aria-label={t.remove(n)} onClick={onRemove}>
         {ct.delete}
       </Button>
-    </div>
+    </>
   );
 }

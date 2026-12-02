@@ -124,10 +124,20 @@ test("pinned alias searches keep only the chosen upstream ID and permit literal 
   await rule.getByRole("combobox", { name: "第 3 个指定模型的上游" }).click();
   await page.getByRole("option", { name: "deepseek", exact: true }).click();
   await rule.getByRole("textbox", { name: "上游模型 ID" }).nth(2).fill("manual-only");
+  const models = rule.locator("[data-reorder-row]");
+  const first = (await models.first().boundingBox())!;
+  const last = (await models.last().locator(":scope > span").first().boundingBox())!;
+  const x = last.x + last.width / 2;
+  await page.mouse.move(x, last.y + last.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, first.y + first.height / 4, { steps: 10 });
+  await expect(page.locator(".row-reorder-overlay")).toBeVisible();
+  await page.mouse.up();
+  await expect(rule.getByRole("textbox", { name: "上游模型 ID" }).first()).toHaveValue("manual-only");
   await rule.getByRole("button", { name: "添加", exact: true }).click();
   await route.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { savedRoute?: RouteSave }).savedRoute?.route.rules.find((r) => r.name === "pin")?.to)).toEqual([
-    { provider: "anthropic", model: "claude-opus-5" }, { provider: "relay", model: "claude-sonnet-5" },
-    { provider: "deepseek", model: "manual-only" },
+    { provider: "deepseek", model: "manual-only" }, { provider: "anthropic", model: "claude-opus-5" },
+    { provider: "relay", model: "claude-sonnet-5" },
   ]);
 });

@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import { IconPlugin } from "@/ui/icons";
 import { AnimatedNumber, rowMotion, usePresentList } from "@/ui/motion";
 import { DECLINED, undoable } from "@/ui/notify";
+import { openable } from "@/ui/openable";
 import { Page, PageHeader, SummaryItem } from "@/ui/page";
 import { RowMenu, type MenuItems } from "@/ui/row-menu";
 import { Skeleton } from "@/ui/skeleton";
@@ -17,14 +18,17 @@ import { useResource } from "@/lib/resource";
 import { writeQueue } from "@/lib/writeQueue";
 import { cn } from "@/lib/utils";
 import { useText } from "@/i18n";
-import { coreText } from "@/i18n/core.i18n";
+import { commonText } from "@/i18n/common.i18n";
+import { coreText, errorText } from "@/i18n/core.i18n";
 import { useNav, useNavParams } from "@/nav";
 import { useConfigVersion } from "@/keys/data";
+import { move } from "@/routing/model";
+import { sortRow, useReorder } from "@/routing/useReorder";
 import type { Overview, PluginView, PluginWrite } from "@/types";
 import { ChangedDialog } from "./ChangedDialog";
 import { pluginDescription, pluginName } from "./defaults";
 import { NewPluginEditor, PluginEditor, type EditorTab } from "./Editor";
-import { DeleteDialog, ReorderDialog } from "./ListDialogs";
+import { DeleteDialog } from "./ListDialogs";
 import { LogsDialog } from "./LogsDialog";
 import { holdsToolCalls, manifestUnknown } from "./model";
 import { PermissionChips, PluginText, RequestKinds, ScopeSummary, StatsCell, StatusOf } from "./parts";
@@ -40,9 +44,14 @@ type DialogState =
   | { kind: "review"; id: string }
   | { kind: "trial"; id: string }
   | { kind: "logs"; id: string }
-  | { kind: "reorder" }
   /** 删的那一个连同它的样子一起记下：删成功之后它从列表里拿掉了，对话框还要放完收起动画 */
   | { kind: "delete"; target: PluginView };
+
+interface OrderDraft {
+  original: string[];
+  ids: string[];
+  base: string;
+}
 
 /**
  * 插件页。
@@ -66,6 +75,7 @@ type DialogState =
  */
 export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged: () => void }) {
   const t = useText(pluginsPageText);
+  const common = useText(commonText);
   const nav = useNav();
   const version = useConfigVersion(ov.config_version);
   /** 这一页上的写入排成一队：连着拨两个开关，第二次带第一次写完的版本（见 writeQueue） */
@@ -80,8 +90,14 @@ export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged
   });
   const [dialog, setDialog] = useState<DialogState>(null);
   const [pending, setPending] = useState<Record<string, number>>({});
+  const [order, setOrder] = useState<OrderDraft | null>(null);
+  const [orderSaving, setOrderSaving] = useState(false);
+  const [orderError, setOrderError] = useState<unknown>(null);
   const list = plugins.data;
   const byId = (id: string) => list?.find((p) => p.id === id);
+  const orderChanged = !!order && (list?.length !== order.original.length ||
+    order.original.some((id, i) => id !== list[i]?.id));
+  const orderDirty = order?.ids.some((id, i) => id !== order.original[i]);
 
   /** 写完一次：记下新版本，重读列表，告诉外壳（概览跟着重读） */
   const wrote = useCallback(
@@ -167,6 +183,32 @@ export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged
     });
   }
 
+  function startOrdering() {
+    if (!list) return;
+    const ids = list.map((p) => p.id);
+    setOrderError(null);
+    setOrder({ original: ids, ids, base: version.get() });
+  }
+
+  async function saveOrder() {
+    if (!order || orderChanged || !orderDirty || orderSaving) return;
+    setOrderSaving(true);
+    setOrderError(null);
+    try {
+      const { ids, base } = order;
+      const w = await queue(() => call("ReorderPlugins", { ids, base_version: base }));
+      plugins.mutate((current) => current?.length === ids.length && ids.every((id) => current.some((p) => p.id === id))
+        ? ids.map((id) => current.find((p) => p.id === id)!)
+        : current ?? []);
+      wrote(w.version);
+      setOrder(null);
+    } catch (e) {
+      setOrderError(e);
+    } finally {
+      setOrderSaving(false);
+    }
+  }
+
   const taken = (list ?? []).map((p) => p.id);
   const at = (d: { id: string }) => byId(d.id);
 
@@ -174,10 +216,19 @@ export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged
     <Page>
       <PageHeader
         summary={<Summary list={list} loading={plugins.loading} />}
-        actions={
+        actions={order ? (
+          <>
+            <Button variant="outline" size="sm" disabled={orderSaving} onClick={() => setOrder(null)}>
+              {common.cancel}
+            </Button>
+            <Button size="sm" pending={orderSaving} disabled={orderChanged || !orderDirty} onClick={() => void saveOrder()}>
+              {common.save}
+            </Button>
+          </>
+        ) : (
           <>
             {list && list.length > 1 && (
-              <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "reorder" })}>
+              <Button variant="outline" size="sm" disabled={Object.values(pending).some((n) => n > 0)} onClick={startOrdering}>
                 {t.reorder}
               </Button>
             )}
@@ -186,8 +237,17 @@ export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged
               {t.add}
             </Button>
           </>
-        }
+        )}
       />
+
+      {order && (
+        <>
+          <p className="tw-body text-muted-foreground">{t.reorderDescription}</p>
+          <Banner show={orderChanged || orderError !== null} layout="inline" tone="error">
+            {orderChanged ? t.reorderChanged : orderError !== null ? errorText(orderError) : null}
+          </Banner>
+        </>
+      )}
 
       <Loadable
         r={plugins}
@@ -212,12 +272,17 @@ export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged
           <div className="flex flex-col gap-4">
             <Stopped
               list={data}
+              sorting={order !== null}
               onReview={(id) => setDialog({ kind: "review", id })}
               onEdit={(id) => setDialog({ kind: "edit", id, tab: "code" })}
             />
             <PluginList
-              list={data}
+              list={order && !orderChanged ? order.ids.map((id) => data.find((p) => p.id === id)!) : data}
               highlight={highlight}
+              sorting={order !== null}
+              onMove={order && !orderChanged && !orderSaving
+                ? (from, to) => setOrder((draft) => draft && { ...draft, ids: move(draft.ids, from, to) })
+                : undefined}
               pending={(id) => (pending[id] ?? 0) > 0}
               onToggle={toggle}
               onOpen={(kind, p) =>
@@ -280,18 +345,6 @@ export default function PluginsPage({ ov, onChanged }: { ov: Overview; onChanged
           }}
         />
       )}
-      {dialog?.kind === "reorder" && list && (
-        <ReorderDialog
-          list={list}
-          onClose={() => setDialog(null)}
-          onSave={async (ids) => {
-            const w = await queue((base) => call("ReorderPlugins", { ids, base_version: base }));
-            plugins.mutate((ps) => ids.map((id) => (ps ?? []).find((p) => p.id === id)!).filter(Boolean));
-            wrote(w.version);
-            setDialog(null);
-          }}
-        />
-      )}
       {dialog?.kind === "delete" && (
         <DeleteDialog
           target={dialog.target}
@@ -340,10 +393,12 @@ function Summary({ list, loading }: { list: PluginView[] | undefined; loading: b
  */
 function Stopped({
   list,
+  sorting,
   onReview,
   onEdit,
 }: {
   list: PluginView[];
+  sorting: boolean;
   onReview: (id: string) => void;
   onEdit: (id: string) => void;
 }) {
@@ -363,7 +418,7 @@ function Stopped({
               tone={reject ? "warning" : "info"}
               title={t.changedTitle(name)}
               actions={
-                <Button size="sm" variant="outline" onClick={() => onReview(p.id)}>
+                <Button size="sm" variant="outline" disabled={sorting} onClick={() => onReview(p.id)}>
                   {t.review}
                 </Button>
               }
@@ -379,7 +434,7 @@ function Stopped({
             tone={reject ? "error" : "info"}
             title={t.failedTitle(name)}
             actions={
-              <Button size="sm" variant="outline" onClick={() => onEdit(p.id)}>
+              <Button size="sm" variant="outline" disabled={sorting} onClick={() => onEdit(p.id)}>
                 {t.editCode}
               </Button>
             }
@@ -413,17 +468,22 @@ type RowAction = "settings" | "code" | "trial" | "logs" | "review" | "delete";
 function PluginList({
   list,
   highlight,
+  sorting,
+  onMove,
   pending,
   onToggle,
   onOpen,
 }: {
   list: PluginView[];
   highlight: string | null;
+  sorting: boolean;
+  onMove?: (from: number, to: number) => void;
   pending: (id: string) => boolean;
   onToggle: (p: PluginView, enabled: boolean) => void;
   onOpen: (kind: RowAction, p: PluginView) => void;
 }) {
   const t = useText(pluginsPageText);
+  const reorder = useReorder((from, to) => onMove?.(from, to));
   const rows = usePresentList(list, (p) => p.id);
   const menu = (p: PluginView): MenuItems => [
     ...(p.status.kind === "changed" ? [{ kind: "item" as const, label: t.menu.review, onSelect: () => onOpen("review", p) }] : []),
@@ -436,12 +496,19 @@ function PluginList({
   ];
   return (
     <ul className="flex flex-col overflow-hidden rounded-lg border border-border">
-      {rows.map(({ item: p, key, presence }, i) => {
+      {rows.map(({ item: p, key, presence }, position) => {
+        const i = list.findIndex((current) => current.id === p.id);
+        const ordinal = (i < 0 ? position : i) + 1;
         const unknown = manifestUnknown(p);
         // 默认插件按界面语言说；读不出 manifest 的只有 id
         const w = { name: pluginName(p.id, p.name), description: unknown ? null : pluginDescription(p) };
+        const drag = i >= 0 && onMove ? reorder.row(i, list.length) : undefined;
+        const items: MenuItems = onMove && i >= 0 ? [
+          { kind: "item", label: t.moveUp(w.name), disabled: i === 0, onSelect: () => onMove(i, i - 1) },
+          { kind: "item", label: t.moveDown(w.name), disabled: i === list.length - 1, onSelect: () => onMove(i, i + 1) },
+        ] : sorting ? [] : menu(p);
         return (
-        <RowMenu key={key} items={menu(p)}>
+        <RowMenu key={key} items={items}>
           <li
             data-plugin={p.id}
             className={cn(
@@ -450,12 +517,13 @@ function PluginList({
               "focus-visible:bg-muted/60 focus-visible:shadow-[inset_2px_0_0_0_var(--ring)]",
               highlight === p.id && "bg-muted/60",
               rowMotion(presence),
+              drag && sortRow(reorder.state(i, list.length)),
             )}
             // 加载失败的：点开先看代码（设置读不出来）
-            {...openable(() => onOpen(p.status.kind === "error" ? "code" : "settings", p))}
+            {...(!sorting ? openable(() => onOpen(p.status.kind === "error" ? "code" : "settings", p)) : drag)}
           >
-            <Tip text={t.order(i + 1)}>
-              <span className="mt-px w-4 shrink-0 text-right tw-num tw-body text-muted-foreground">{i + 1}</span>
+            <Tip text={t.order(ordinal)}>
+              <span className="mt-px w-4 shrink-0 text-right tw-num tw-body text-muted-foreground">{ordinal}</span>
             </Tip>
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2.5">
@@ -498,33 +566,34 @@ function PluginList({
                     <StatsCell stats={p.stats} pluginId={p.id} />
                   </>
                 )}
-                <span className="-my-1 -mr-2 ml-auto flex shrink-0 items-center" {...keepInRow}>
+                <span className="-my-1 -mr-2 ml-auto flex shrink-0 items-center" {...keepInRow} data-no-reorder>
                   {p.status.kind === "changed" && (
-                    <Button size="xs" variant="outline" className="mr-1" onClick={() => onOpen("review", p)}>
+                    <Button size="xs" variant="outline" className="mr-1" disabled={sorting} onClick={() => onOpen("review", p)}>
                       {t.review}
                     </Button>
                   )}
                   {p.status.kind === "error" && (
-                    <Button size="xs" variant="outline" className="mr-1" onClick={() => onOpen("code", p)}>
+                    <Button size="xs" variant="outline" className="mr-1" disabled={sorting} onClick={() => onOpen("code", p)}>
                       {t.editCode}
                     </Button>
                   )}
-                  <RowWord onClick={() => onOpen("settings", p)}>{t.settings}</RowWord>
-                  <RowWord onClick={() => onOpen("trial", p)} disabled={p.status.kind === "error"}>
+                  <RowWord onClick={() => onOpen("settings", p)} disabled={sorting}>{t.settings}</RowWord>
+                  <RowWord onClick={() => onOpen("trial", p)} disabled={sorting || p.status.kind === "error"}>
                     {t.trial}
                   </RowWord>
-                  <RowWord onClick={() => onOpen("logs", p)}>{t.logs}</RowWord>
-                  <RowWord onClick={() => onOpen("delete", p)} danger>
+                  <RowWord onClick={() => onOpen("logs", p)} disabled={sorting}>{t.logs}</RowWord>
+                  <RowWord onClick={() => onOpen("delete", p)} disabled={sorting} danger>
                     {t.remove}
                   </RowWord>
                 </span>
               </div>
             </div>
-            <div className="shrink-0 pt-0.5" {...keepInRow}>
+            <div className="shrink-0 pt-0.5" {...keepInRow} data-no-reorder>
               <Switch
                 size="sm"
                 checked={p.enabled}
                 pending={pending(p.id)}
+                disabled={sorting}
                 aria-label={t.toggleFor(unknown ? p.id : w.name)}
                 onCheckedChange={(v) => onToggle(p, v)}
               />
@@ -560,26 +629,6 @@ function RowWord({
       {children}
     </Button>
   );
-}
-
-/** 可以点开的一行：单击、回车、空格打开。**选中文字不算点击**；行里的按钮不冒泡上来 */
-function openable(open: () => void) {
-  return {
-    tabIndex: 0,
-    onClick: (e: MouseEvent) => {
-      if (e.defaultPrevented) return;
-      const sel = window.getSelection();
-      if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return;
-      open();
-    },
-    onKeyDown: (e: KeyboardEvent) => {
-      if (e.target !== e.currentTarget) return;
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        open();
-      }
-    },
-  };
 }
 
 /** 行里自己能点的那一块（开关、操作）：点击和按键不再冒泡成「打开这一行」 */

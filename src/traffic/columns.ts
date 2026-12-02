@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { move } from "@/routing/model";
 import type { Col } from "./virtual";
 
 export const ALL_COLUMNS: Col[] = ["status", "time", "client", "model", "upstream", "latency", "tokens", "cost"];
@@ -72,13 +73,21 @@ export function toggleColumn(settings: Columns, col: Col, shown: boolean): Colum
 
 export function moveColumn(settings: Columns, col: Col, by: -1 | 1): Columns {
   const shown = orderedColumns(settings);
-  const at = shown.indexOf(col);
-  const neighbor = shown[at + by];
-  if (col === "status" || !neighbor || neighbor === "status" || settings.pinned[col] !== settings.pinned[neighbor]) return settings;
-  const order = [...settings.order];
-  const a = order.indexOf(col), b = order.indexOf(neighbor);
-  [order[a], order[b]] = [order[b]!, order[a]!];
-  return { ...settings, order };
+  return reorderColumn(settings, col, shown[shown.indexOf(col) + by]);
+}
+
+export function reorderColumn(settings: Columns, col: Col, target: Col | undefined): Columns {
+  if (!target || col === target || col === "status" || target === "status" ||
+    settings.pinned[col] !== settings.pinned[target]) return settings;
+  const inGroup = (c: Col) => c !== "status" && settings.pinned[c] === settings.pinned[col];
+  const group = settings.order.filter(inGroup);
+  const from = group.indexOf(col);
+  const to = group.indexOf(target);
+  if (from < 0 || to < 0) return settings;
+  const ordered = move(group, from, to);
+  // Match the arrow buttons: reorder this group's slots without moving the other groups' columns.
+  let index = 0;
+  return { ...settings, order: settings.order.map((c) => inGroup(c) ? ordered[index++]! : c) };
 }
 
 export function pinColumn(settings: Columns, col: Col, side: Pin | null): Columns {

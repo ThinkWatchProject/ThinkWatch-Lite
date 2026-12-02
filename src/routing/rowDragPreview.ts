@@ -4,8 +4,8 @@ import { startDragCursor } from "./rowDragCursor";
 const SETTLE_ANIMATION = "tw-row-reorder";
 const SCROLL_EDGE = 48;
 
-function floatingRow(source: HTMLTableRowElement, table: HTMLTableElement, bounds: DOMRect) {
-  // The table's scroll wrapper clips its rows. Keep the drag preview in viewport coordinates.
+function floatingRow(source: HTMLElement, bounds: DOMRect) {
+  // Keep the drag preview in viewport coordinates outside scroll and modal clipping.
   const overlay = document.createElement("div");
   overlay.className = "row-reorder-overlay";
   overlay.setAttribute("aria-hidden", "true");
@@ -13,22 +13,29 @@ function floatingRow(source: HTMLTableRowElement, table: HTMLTableElement, bound
   overlay.style.left = `${bounds.left}px`;
   overlay.style.width = `${bounds.width}px`;
 
-  const shell = table.cloneNode(false) as HTMLTableElement;
-  const columns = document.createElement("colgroup");
-  shell.append(columns);
-  for (const cell of source.cells) {
-    const col = document.createElement("col");
-    col.style.width = `${cell.getBoundingClientRect().width}px`;
-    columns.append(col);
-  }
-  const copy = source.cloneNode(true) as HTMLTableRowElement;
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.removeAttribute("id");
   delete copy.dataset.reorderRow;
   delete copy.dataset.reorderScope;
   delete copy.dataset.row;
   copy.classList.remove("motion-row-in", "motion-row-out");
   for (const node of copy.querySelectorAll("[id]")) node.removeAttribute("id");
-  shell.createTBody().append(copy);
-  overlay.append(shell);
+  const table = source.closest("table");
+  if (table && source instanceof HTMLTableRowElement) {
+    const shell = table.cloneNode(false) as HTMLTableElement;
+    shell.removeAttribute("id");
+    const columns = document.createElement("colgroup");
+    shell.append(columns);
+    for (const cell of source.cells) {
+      const col = document.createElement("col");
+      col.style.width = `${cell.getBoundingClientRect().width}px`;
+      columns.append(col);
+    }
+    shell.createTBody().append(copy);
+    overlay.append(shell);
+  } else {
+    overlay.append(copy);
+  }
   document.body.append(overlay);
   return overlay;
 }
@@ -48,14 +55,14 @@ export function startRowDragPreview(
   start: number,
   pointerY: number,
   onTarget: (slot: number | null) => void,
+  bounded: boolean,
 ) {
-  const source = handle.closest<HTMLTableRowElement>(selector);
-  const body = source?.parentElement;
-  const table = source?.closest("table");
-  if (!source || !body || !table) return null;
-  const group = body;
-  const wrapper = table.parentElement ?? table;
-  const scroller = scrollParent(wrapper);
+  const source = handle.closest<HTMLElement>(selector);
+  const parent = source?.parentElement;
+  if (!source || !parent) return null;
+  const group = parent;
+  const wrapper = source.closest("table")?.parentElement ?? group;
+  const scroller = scrollParent(group);
   const rows = [...group.children].filter((row): row is HTMLElement =>
     row instanceof HTMLElement && row.matches(selector),
   );
@@ -75,10 +82,15 @@ export function startRowDragPreview(
     return {
       row,
       index: Number(row.dataset.reorderRow),
+      bounds,
       midpoint: bounds.top - initialTop + bounds.height / 2,
     };
   });
-  const overlay = floatingRow(source, table, sourceBounds);
+  const before = slots[start - 1];
+  const after = slots[start + 1];
+  const moveDown = before ? sourceBounds.bottom - before.bounds.bottom : height;
+  const moveUp = after ? after.bounds.top - sourceBounds.top : height;
+  const overlay = floatingRow(source, sourceBounds);
   const cursor = startDragCursor();
   let overlayTop = sourceBounds.top;
   overlay.style.transform = `translateY(${overlayTop}px)`;
@@ -94,12 +106,15 @@ export function startRowDragPreview(
   }
 
   function update(x: number, y: number) {
-    const localY = y - group.getBoundingClientRect().top;
+    const groupBounds = group.getBoundingClientRect();
+    const localY = y - groupBounds.top;
     overlayTop = Math.max(0, Math.min(window.innerHeight - height, y - gripOffset));
     overlay.style.transform = `translateY(${overlayTop}px)`;
 
     // Blank space below the last row is the final drop slot, down to the window edge.
-    const inside = insideColumn(x) && y >= 0 && y <= window.innerHeight && localY >= 0;
+    const overRow = document.elementFromPoint(x, y)?.closest("[data-reorder-row]");
+    const inside = insideColumn(x) && y >= 0 && y <= window.innerHeight && localY >= 0 &&
+      (!bounded || y <= groupBounds.bottom) && (!overRow || overRow.matches(selector));
     const slot = inside ? (slots.find((item) => localY < item.midpoint)?.index ?? slots.length) : null;
     if (slot === previous) return slot;
     previous = slot;
@@ -107,8 +122,8 @@ export function startRowDragPreview(
       if (row === source) continue;
       let offset = 0;
       if (slot !== null) {
-        if (index > start && index < slot) offset = -height;
-        if (index < start && index >= slot) offset = height;
+        if (index > start && index < slot) offset = -moveUp;
+        if (index < start && index >= slot) offset = moveDown;
       }
       row.style.setProperty("--reorder-y", `${offset}px`);
     }
