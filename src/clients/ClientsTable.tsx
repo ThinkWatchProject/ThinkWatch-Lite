@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRightIcon, GripVerticalIcon } from "lucide-react";
 import { Button, DISCLOSURE } from "@/ui/button";
 import { Count } from "@/ui/count";
@@ -17,8 +17,7 @@ import { ClientMark, UsageCell } from "@/keys/parts";
 import { clientsText } from "./clients.i18n";
 import { SILENCE_MS, hostOf, manualStatusOf, statusOf, type Status, type WslPlace } from "./status";
 import { ClientStatus, reasonText } from "./ClientStatus";
-import { moved } from "./order";
-import { useReorder } from "@/routing/useReorder";
+import { sortKeys, sortRow, useSortable, type RowSort } from "@/routing/useReorder";
 
 export interface RowActions {
   details: (c: DetectedClient) => void;
@@ -53,91 +52,6 @@ export interface RowContext {
    * 能排序的表用它（检测到的、需要手动配置的；未检测到的不排）
    */
   reorder?: (ids: string[]) => void;
-}
-
-/** 能排序的表里的一行：第几个、共几个，拖动把手，上移下移 */
-interface RowSort {
-  index: number;
-  count: number;
-  /** 行上标的：`useReorder` 按它认是哪一行、是不是这一张表的 */
-  attrs: { "data-reorder-row": number; "data-reorder-scope": string };
-  handle: ReturnType<ReturnType<typeof useReorder>["handle"]>;
-  mark: "before" | "after" | null;
-  dragging: boolean;
-  move: (d: -1 | 1) => void;
-}
-
-/**
- * 一张能排序的表：拖动把手、行菜单的上移下移、在行上按 Alt+↑/↓。`onReorder` 没给就不能排。
- *
- * **拖动中画的是按下把手那一刻的列表。**这一页跟着请求刷新，拖到一半来了新数据（新装了
- * 一个、有一个不见了）的话，行的进出场动画会把行挤来挤去，放下时的下标也对不上；放下
- * 之后才换成新的。
- *
- * 用键盘挪的那一行重新排过之后可能丢了焦点（React 挪的是它所在的那个节点）：焦点丢了
- * 就还给它
- */
-function useSortable<T>(items: T[], idOf: (item: T) => string, onReorder: ((ids: string[]) => void) | undefined) {
-  const scope = useId();
-  const table = useRef<HTMLTableElement>(null);
-  const [frozen, setFrozen] = useState<T[] | null>(null);
-  const latest = useRef<string[]>([]);
-  const commit = (ids: string[], focus?: string) => {
-    onReorder?.(ids);
-    if (focus === undefined) return;
-    requestAnimationFrame(() => {
-      const a = document.activeElement;
-      if (a && a !== document.body && a.isConnected) return;
-      table.current?.querySelector<HTMLElement>(`tr[data-row="${CSS.escape(focus)}"]`)?.focus();
-    });
-  };
-  const reorder = useReorder((from, to) => commit(moved(latest.current, from, to)), scope);
-  const dragging = reorder.dragging !== null;
-  if (dragging && frozen === null) setFrozen(items);
-  else if (!dragging && frozen !== null) setFrozen(null);
-  const list = (dragging ? frozen : null) ?? items;
-  const ids = list.map(idOf);
-  latest.current = ids;
-  const sortOf = (id: string): RowSort | undefined => {
-    if (!onReorder) return undefined;
-    const i = ids.indexOf(id);
-    // 正在淡出的那一行已经不在列表里：不能再拖、再挪
-    if (i < 0) return undefined;
-    return {
-      index: i,
-      count: ids.length,
-      attrs: { "data-reorder-row": i, "data-reorder-scope": scope },
-      handle: reorder.handle(i),
-      mark: reorder.marker(i, ids.length),
-      dragging: reorder.dragging === i,
-      move: (d) => {
-        const j = i + d;
-        if (j < 0 || j >= ids.length) return;
-        commit(moved(ids, i, j), id);
-      },
-    };
-  };
-  return { list, table, sortOf };
-}
-
-/** 拖动中：被拖的那一行淡下去，放下的位置画一条线（和路由规则一样） */
-const sortRow = (sort: RowSort | undefined) =>
-  sort && [
-    sort.dragging && "opacity-50",
-    sort.mark === "before" && "shadow-[inset_0_2px_0_var(--color-foreground)]",
-    sort.mark === "after" && "shadow-[inset_0_-2px_0_var(--color-foreground)]",
-  ];
-
-/** 行上的按键：Alt+↑/↓ 上移下移，其余照 `openable` */
-function sortKeys(sort: RowSort | undefined, onKeyDown: (e: KeyboardEvent) => void) {
-  return (e: KeyboardEvent) => {
-    if (sort && e.target === e.currentTarget && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-      e.preventDefault();
-      sort.move(e.key === "ArrowUp" ? -1 : 1);
-      return;
-    }
-    onKeyDown(e);
-  };
 }
 
 /** 行菜单里的上移、下移。到顶、到底时置灰 */

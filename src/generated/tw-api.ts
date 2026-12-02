@@ -3340,7 +3340,7 @@ export type Overview = {
 /**
  * Routing changes take effect on the next request, including manual selection.
  */
-hard_route_switch?: boolean, 
+hard_route_switch?: boolean, provider_request_extras?: boolean, 
 /**
  * 配置文件现在的版本号。和 `GET /config` 的 `version`、改配置时带的
  * `base_version` 是同一个。
@@ -3914,7 +3914,7 @@ export type Protocol = "anthropic" | "openai-chat" | "openai-responses" | "gemin
  * 那一方不知道引号规则，一个带 `#` 的值就能写坏整份配置。
  *
  * **整份定义就是保存之后的样子**：视图给的是原样的设置，界面回填、改完整份交回来。
- * 只有 OAuth 能「保持原样」，见 [`OAuthChange::Keep`]。
+ * OAuth 可选保持原样。旧客户端省略额外请求体设置时，也保留已配置的值。
  */
 export type ProviderInput = { name: string, base_url: string, 
 /**
@@ -3924,7 +3924,7 @@ key?: string | null,
 /**
  * 请求头，按顺序。没列出来的行被删掉
  */
-headers?: Array<HeaderInput>, 
+headers?: Array<HeaderInput>, extra_body?: Record<string, unknown>, use_client_prompt_cache_key?: boolean, 
 /**
  * OAuth。修改时默认保持原样
  */
@@ -4109,7 +4109,7 @@ auth_header: string,
 /**
  * 其余请求头，按配置里的顺序，值原样
  */
-headers?: Array<HeaderView>, oauth?: OAuthView | null, 
+headers?: Array<HeaderView>, extra_body?: Record<string, unknown>, use_client_prompt_cache_key?: boolean, oauth?: OAuthView | null, 
 /**
  * Bedrock 的 AWS 访问密钥，配置里写的原样。用 API Key 的、别的协议的都是空
  */

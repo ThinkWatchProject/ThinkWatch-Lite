@@ -501,6 +501,47 @@
     animation: tw-row-flash 900ms var(--motion-ease);
   }
 }
+/* 源行留在表格里维持尺寸，悬浮的副本在表格外跟手。 */
+@utility motion-reorder-row {
+  &[data-reorder-row] {
+    user-select: none;
+  }
+  &[data-reorder-preview="neighbor"] {
+    translate: 0 var(--reorder-y, 0px);
+    transition: translate var(--motion-fast) var(--motion-ease);
+  }
+  &[data-reorder-preview="source"] {
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &[data-reorder-preview="neighbor"] {
+      transition: none;
+    }
+  }
+}
+/* 拖动中的光标也覆盖表格下方的空白落点。 */
+body:has(> .row-reorder-overlay),
+body:has(> .row-reorder-overlay) * {
+  cursor: grabbing;
+}
+body[data-row-reorder-open-hand],
+body[data-row-reorder-open-hand] * {
+  cursor: grab;
+}
+.row-reorder-overlay {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  pointer-events: none;
+  container: page / inline-size;
+  background: var(--color-surface);
+  box-shadow: inset 0 1px var(--color-border), inset 0 -1px var(--color-border), 0 3px 8px rgb(0 0 0 / 0.12);
+  will-change: transform;
+  > table {
+    width: 100%;
+    table-layout: fixed;
+  }
+}
 /* 要消失的一行：淡出，期间不再接受点击（usePresentList 给 exit 状态） */
 @utility motion-row-out {
   animation: tw-fade-out var(--motion-fast) var(--motion-ease) forwards;
