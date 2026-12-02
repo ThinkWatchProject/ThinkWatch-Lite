@@ -18,7 +18,7 @@ import type { ClientsResponse, CoreStatus, Dashboard, ImportLink, KeyUsage, McpT
 import { CORE, CHATGPT_WINDOWS } from "./core";
 import { LOCAL_GATEWAY, status } from "./config";
 import { IN_FLIGHT, costBucketsBy, costBy, dashboard, upstreamLatency, upstreamTokenRate } from "./traffic";
-import { clientsResponse, mcpTargets, plan, scanReport } from "./clients";
+import { clientsResponse, mcpTargets, plan, scanReport, setClientOrder } from "./clients";
 import { NOTICES, APP_VERSION, SERVER, autostart, connView, langView, menubar, noticeMode, tested, themeView, updateView } from "./app";
 import { P } from "./params";
 import { DAY, clone, msg } from "./util";
@@ -75,6 +75,7 @@ interface Commands {
   gateway_base: [void, string];
   // 这台机器上的客户端、MCP、扫描
   list_clients: [void, ClientsResponse];
+  set_client_order: [{ order: string[] }, void];
   plan_adopt: [{ id: string; env?: string }, PlanView];
   plan_restore: [{ id: string; env?: string }, PlanView];
   mcp_targets: [void, McpTargetView[]];
@@ -168,6 +169,7 @@ const COMMANDS: Table = {
   gateway_base: () => `http://${gatewayAddr()}`,
 
   list_clients: clientsResponse,
+  set_client_order: (a) => setClientOrder(need("set_client_order", a, "order").order),
   plan_adopt: (a) => plan(need("plan_adopt", a, "id").id, false),
   plan_restore: (a) => plan(need("plan_restore", a, "id").id, true),
   mcp_targets: mcpTargets,

@@ -79,7 +79,6 @@ export const clientsText = messages(
     actionsFor: (name: string) => `${name} 的操作`,
     moveUp: "上移",
     moveDown: "下移",
-    dragClient: (name: string) => `拖动调整 ${name} 的位置`,
     orderFailed: "无法保存客户端顺序",
     restoredAll: (n: number) => `已还原 ${n} 个客户端`,
     restoreFailed: (failures: { client: string; detail: string }[]) =>
@@ -308,7 +307,6 @@ export const clientsText = messages(
     actionsFor: (name: string) => `Actions for ${name}`,
     moveUp: "Move up",
     moveDown: "Move down",
-    dragClient: (name: string) => `Drag to reorder ${name}`,
     orderFailed: "The client order could not be saved",
     restoredAll: (n: number) => `${count(n, "client", "clients")} restored`,
     restoreFailed: (failures: { client: string; detail: string }[]) =>
@@ -512,7 +510,6 @@ export const clientsText = messages(
           : "在訪達中顯示配置檔案",
       changePath: "更改路徑…",
       traffic: "檢視流量",
-      dragClient: (name: string) => `拖動調整 ${name} 的位置`,
       orderFailed: "無法儲存用戶端順序",
       restoredAll: (n: number) => `已還原 ${n} 個用戶端`,
       restoreFailed: (failures: {
@@ -683,7 +680,6 @@ export const clientsText = messages(
       actionsFor: (name: string) => `${name} の操作`,
       moveUp: "上に移動",
       moveDown: "下に移動",
-      dragClient: (name: string) => `ドラッグして ${name} を移動`,
       orderFailed: "クライアントの順序を保存できませんでした",
       restoredAll: (n: number) => `${n} 件のクライアント設定を復元しました`,
       restoreFailed: (failures: {
@@ -887,7 +883,6 @@ export const clientsText = messages(
       actionsFor: (name: string) => `Acciones en relación con ${name}`,
       moveUp: "Subir",
       moveDown: "Bajar",
-      dragClient: (name: string) => `Arrastre para reordenar ${name}`,
       orderFailed: "La orden del cliente no se pudo guardar",
       restoredAll: (n: number) => `${count(n, "cliente", "clientes")} restaurado`,
       restoreFailed: (failures: {

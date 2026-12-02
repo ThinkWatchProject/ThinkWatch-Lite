@@ -1,6 +1,5 @@
 import { Label } from "@/ui/label";
-import { useState } from "react";
-import { GripVerticalIcon } from "lucide-react";
+import { useId, useState } from "react";
 import { Badge } from "@/ui/badge";
 import { Banner } from "@/ui/banner";
 import { Button } from "@/ui/button";
@@ -15,6 +14,7 @@ import {
 } from "@/ui/dialog";
 import { IconServer } from "@/ui/icons";
 import { Input } from "@/ui/input";
+import { OPENABLE_ROW } from "@/ui/openable";
 import { Segmented } from "@/ui/segmented";
 import { EmptyState } from "@/ui/states";
 import { StatusDot } from "@/ui/status-dot";
@@ -34,7 +34,7 @@ import { groupRefs } from "./GroupTable";
 import { move, parseWeight, strategies } from "./model";
 import { TargetIcon, upstreamState } from "./parts";
 import { routingText } from "./routing.i18n";
-import { useReorder } from "./useReorder";
+import { sortRow, useReorder } from "./useReorder";
 
 export type GroupDialogMode =
   | { kind: "create" }
@@ -95,6 +95,7 @@ export function GroupDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const reorder = useReorder((from, to) => setOrder((o) => move(o, from, to)));
+  const memberId = useId();
 
   const chosen = order.filter((n) => members.includes(n));
   const balanced = kind === "load-balance";
@@ -210,8 +211,7 @@ export function GroupDialog({
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-surface/60 hover:bg-surface/60">
-                      <TableHead className="w-7 px-0" />
-                      <TableHead className="w-7 px-0" />
+                      <TableHead className="w-9 px-0" />
                       <TableHead>{t.upstream}</TableHead>
                       {kind === "select" && <TableHead className="w-28 text-right">{preferredLabel}</TableHead>}
                       {balanced && <TableHead className="w-24 text-right">{t.weight}</TableHead>}
@@ -221,28 +221,20 @@ export function GroupDialog({
                     {order.map((n, i) => {
                       const p = ov.providers.find((x) => x.name === n);
                       const on = members.includes(n);
-                      const mark = reorder.marker(i, order.length);
                       const s = upstreamState(p);
-                      const id = `group-member-${i}`;
+                      const id = `${memberId}-${i}`;
+                      const drag = strict || saving ? undefined : reorder.row(i, order.length);
                       return (
                         <TableRow
                           key={n}
-                          data-reorder-row={i}
+                          {...drag}
                           className={cn(
                             "group/member hover:bg-muted/40",
-                            reorder.dragging === i && "opacity-50",
-                            mark === "before" && "shadow-[inset_0_2px_0_var(--color-foreground)]",
-                            mark === "after" && "shadow-[inset_0_-2px_0_var(--color-foreground)]",
+                            drag && OPENABLE_ROW,
+                            sortRow(reorder.state(i, order.length)),
                           )}
                         >
-                          <TableCell
-                            className="px-0 pl-2 text-muted-foreground/60"
-                            aria-label={strict ? undefined : t.dragMember(n)}
-                            {...(!strict ? reorder.handle(i) : {})}
-                          >
-                            {!strict && <GripVerticalIcon className="size-3.5" />}
-                          </TableCell>
-                          <TableCell className="px-0">
+                          <TableCell className="px-0 pl-3">
                             <Checkbox
                               id={id}
                               aria-label={t.toggleMember(on, n)}
@@ -253,7 +245,7 @@ export function GroupDialog({
                             />
                           </TableCell>
                           <TableCell className="py-1.5">
-                            <Label htmlFor={id} className="flex min-w-0 cursor-pointer items-center gap-2">
+                            <Label htmlFor={id} className="flex min-w-0 items-center gap-2">
                               <TargetIcon name={n} providers={ov.providers} size={16} />
                               <span className="min-w-0">
                                 <span

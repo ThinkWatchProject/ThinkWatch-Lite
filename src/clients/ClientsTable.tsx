@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChevronRightIcon, GripVerticalIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import { Button, DISCLOSURE } from "@/ui/button";
 import { Count } from "@/ui/count";
 import { Reveal, rowMotion, usePresentList } from "@/ui/motion";
@@ -65,27 +65,8 @@ function moveItems(sort: RowSort | undefined, t: typeof clientsText.zh): MenuIte
 }
 
 /**
- * 最左边那一格：拖动把手（和路由规则的一样）。**只有它能拖**，点它不打开这一行。
- * 不能排序的表（未检测到）这一格空着，几张表的列照样对齐
- */
-function GripCell({ sort, name }: { sort: RowSort | undefined; name: string }) {
-  const t = useText(clientsText);
-  if (!sort) return <TableCell className="px-0" />;
-  return (
-    <TableCell
-      className="px-0 pl-2 text-muted-foreground/60"
-      aria-label={t.dragClient(name)}
-      onClick={stop}
-      {...sort.handle}
-    >
-      <GripVerticalIcon className="size-3.5" />
-    </TableCell>
-  );
-}
-
-/**
  * 三张表共用的列宽。**表格是固定布局**：分组各是一张表（收起、展开时整块带高度
- * 动画），列宽写死在这里，几张表的列才对得齐。最左边一列是拖动把手，客户端那一列
+ * 动画），列宽写死在这里，几张表的列才对得齐。客户端那一列
  * 吃掉剩下的宽度。
  *
  * 窄窗口下（页面窄于 48rem）小柱图收起，那一列跟着变窄；「密钥」一列也收起 ——
@@ -99,7 +80,6 @@ function Cols() {
   const en = useLang() === "en";
   return (
     <colgroup>
-      <col className="w-7" />
       <col />
       <col className={en ? "w-[184px] @max-3xl/page:w-[150px]" : "w-[136px] @max-3xl/page:w-[120px]"} />
       <col className="w-[128px] @max-3xl/page:w-0" />
@@ -120,8 +100,7 @@ function Head() {
   return (
     <TableHeader>
       <TableRow className="hover:bg-transparent">
-        <TableHead className="px-0" />
-        <TableHead>{t.client}</TableHead>
+        <TableHead className="pl-4">{t.client}</TableHead>
         <TableHead>{t.status}</TableHead>
         <TableHead className={KEY_CELL}>
           <span>{t.key}</span>
@@ -213,21 +192,19 @@ function DetectedRow({
     <RowMenu items={items}>
       <TableRow
         data-row={c.id}
-        {...sort?.attrs}
         {...row}
+        {...sort?.row}
         onKeyDown={sortKeys(sort, row.onKeyDown)}
-        aria-keyshortcuts={sort ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
         className={cn(OPENABLE_ROW, "scroll-mx-[100vw]", className, sortRow(sort))}
       >
-        <GripCell sort={sort} name={c.name} />
-        <TableCell className="py-2">
+        <TableCell className="py-2 pl-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <Tile className={cn(absent && "opacity-60")}>
               <ClientMark id={c.id} name={c.name} />
             </Tile>
             <div className="min-w-0">
               <div className="truncate font-medium">{c.name}</div>
-              <div className="truncate font-mono tw-label text-muted-foreground">{c.path}</div>
+              <div className="truncate font-mono tw-label text-muted-foreground select-text" data-no-reorder>{c.path}</div>
             </div>
           </div>
         </TableCell>
@@ -309,14 +286,12 @@ export function ManualTable({ manual, ctx }: { manual: ManualClient[]; ctx: RowC
             <RowMenu key={key} items={items}>
               <TableRow
                 data-row={m.id}
-                {...sort?.attrs}
                 {...row}
+                {...sort?.row}
                 onKeyDown={sortKeys(sort, row.onKeyDown)}
-                aria-keyshortcuts={sort ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
                 className={cn(OPENABLE_ROW, "scroll-mx-[100vw]", rowMotion(presence), sortRow(sort))}
               >
-                <GripCell sort={sort} name={m.name} />
-                <TableCell className="py-2">
+                <TableCell className="py-2 pl-4">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Tile>
                       <ClientMark id={m.id} name={m.name} />

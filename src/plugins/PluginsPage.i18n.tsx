@@ -51,11 +51,10 @@ export const pluginsPageText = messages(
     deleteTitle: (name: ReactNode) => <>删除插件「{name}」</>,
     deleteDescription: "插件和它的设置将从配置中删除，此后不再运行。",
 
-    reorderTitle: "调整顺序",
-    reorderDescription: "插件按此顺序依次运行，后一个插件处理的是前一个改写后的内容。拖动或用箭头调整位置。",
+    reorderDescription: "拖动插件行调整执行顺序，保存后生效。后一个插件会处理前一个插件改写后的内容。",
+    reorderChanged: "插件列表已更新，请取消后重新调整顺序。",
     moveUp: (name: string) => `上移「${name}」`,
     moveDown: (name: string) => `下移「${name}」`,
-    dragPlugin: (name: string) => `拖动调整「${name}」的位置`,
   },
   {
     pluginsUnit: (n: number) => (n === 1 ? "plugin" : "plugins"),
@@ -103,12 +102,10 @@ export const pluginsPageText = messages(
     deleteTitle: (name: ReactNode) => <>Delete plugin “{name}”</>,
     deleteDescription: "The plugin and its settings are removed from the configuration and it no longer runs.",
 
-    reorderTitle: "Reorder",
-    reorderDescription:
-      "Plugins run in this order. Each plugin works on what the one before it produced. Drag a plugin or use the arrows to move it.",
+    reorderDescription: "Drag plugin rows to change their execution order, then save. Each plugin receives the preceding plugin’s output.",
+    reorderChanged: "The plugin list has changed. Cancel and start reordering again.",
     moveUp: (name: string) => `Move “${name}” up`,
     moveDown: (name: string) => `Move “${name}” down`,
-    dragPlugin: (name: string) => `Drag to reorder “${name}”`,
   },
   {
     "zh-Hant": {
@@ -147,9 +144,8 @@ export const pluginsPageText = messages(
       failedSkipping: "修復之前，此外掛不執行。",
       deleteTitle: (name: ReactNode) => <>刪除外掛「{name}」</>,
       deleteDescription: "外掛和它的設定將從配置中刪除，此後不再執行。",
-      reorderTitle: "調整順序",
-      reorderDescription: "外掛按此順序依次執行，後一個外掛處理的是前一個改寫後的內容。拖動或用箭頭調整位置。",
-      dragPlugin: (name: string) => `拖動調整「${name}」的位置`,
+      reorderDescription: "拖動外掛列調整執行順序，儲存後生效。後一個外掛會處理前一個外掛改寫後的內容。",
+      reorderChanged: "外掛清單已更新，請取消後重新調整順序。",
     },
     ja: {
       pluginsUnit: (_n: number) => "件のプラグイン",
@@ -182,11 +178,10 @@ export const pluginsPageText = messages(
       failedSkipping: "問題を修正するまで、このプラグインは実行されません。",
       deleteTitle: (name: ReactNode) => <>プラグイン「{name}」を削除</>,
       deleteDescription: "プラグインとその設定を削除します。削除すると実行されなくなります。",
-      reorderTitle: "並べ替え",
-      reorderDescription: "プラグインを一覧の順番に実行します。各プラグインは直前のプラグインが変更した内容を処理します。ドラッグまたは矢印で順番を変えられます。",
+      reorderDescription: "行をドラッグしてプラグインの実行順を変更し、保存します。各プラグインは直前のプラグインの出力を処理します。",
+      reorderChanged: "プラグイン一覧が更新されました。キャンセルして並べ替えをやり直してください。",
       moveUp: (name: string) => `「${name}」を上に移動`,
       moveDown: (name: string) => `「${name}」を下に移動`,
-      dragPlugin: (name: string) => `ドラッグして「${name}」を移動`,
     },
     ko: {
       settings: "설정",
@@ -238,11 +233,10 @@ export const pluginsPageText = messages(
       failedSkipping: "Hasta que no se arregle, el plugin no se ejecuta.",
       deleteTitle: (name: ReactNode) => <>Eliminar el complemento “{name}”</>,
       deleteDescription: "El plugin y sus ajustes se eliminan de la configuración y ya no se ejecuta.",
-      reorderTitle: "Reordenar",
-      reorderDescription: "Los plugins se ejecutan en este orden. Cada plugin funciona en lo que el antes de que se produjo. Arrastre un plugin o utilizar las flechas para moverlo.",
+      reorderDescription: "Arrastra las filas para cambiar el orden de ejecución y guarda los cambios. Cada plugin recibe la salida del anterior.",
+      reorderChanged: "La lista de plugins ha cambiado. Cancela y vuelve a ordenar.",
       moveUp: (name: string) => `Mover “${name}” hacia arriba`,
       moveDown: (name: string) => `Mover “${name}” hacia abajo`,
-      dragPlugin: (name: string) => `Arrastre para reordenar “${name}”`,
     },
   },
 );
