@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, PlugIcon } from "lucide-react";
 import { Button, DISCLOSURE } from "@/ui/button";
 import { Input } from "@/ui/input";
+import { Textarea } from "@/ui/textarea";
 import { SelectField, SelectOption } from "@/ui/select-field";
 import { SecretInput } from "@/ui/secret-input";
 import { Segmented } from "@/ui/segmented";
@@ -21,7 +22,7 @@ import type {
   ZaiFamily,
 } from "@/types";
 import { AccountKeyPanel } from "./AccountPanel";
-import { connectionSectionText } from "./ConnectionSection.i18n";
+import { connectionSectionText, extraBodyText } from "./ConnectionSection.i18n";
 import { balanceBrief, sourceLabel } from "./balance";
 import { useSystemProxyLabel } from "@/connection/Remote";
 import { useRemote } from "@/connection/useRemote";
@@ -53,6 +54,7 @@ import {
   freeName,
   isBedrock,
   oauthKept,
+  parseExtraBody,
   type FieldRules,
   type UpstreamForm,
 } from "./upstreamForm";
@@ -293,6 +295,7 @@ export function ConnectionSection({
         form={form}
         set={set}
         rules={rules}
+        showExtraBody={ov.provider_request_extras === true}
         limits={<LimitsField form={form} set={set} editing={editing} rowDays={ov.retention.row_days} />}
       >
         {/* 连着远程 core 时 `${变量名}` 读的是服务器上的环境 */}
@@ -307,6 +310,7 @@ export function ConnectionSection({
             })}
           />
         </FormItem>
+        {ov.provider_request_extras && <ExtraBodyEditor form={form} set={set} />}
       </AdvancedSettings>
 
       {check && <CheckButton {...check} />}
@@ -315,6 +319,43 @@ export function ConnectionSection({
 }
 
 /** 「余额来源」能选的：自动识别、不读取，然后是认得的几种来源 */
+
+function ExtraBodyEditor({
+  form,
+  set,
+}: {
+  form: UpstreamForm;
+  set: (patch: Partial<UpstreamForm>) => void;
+}) {
+  const t = useText(extraBodyText);
+  return (
+    <>
+      <FormItem label={t.label} htmlFor="up-extra-body" hint={t.hint}>
+        <Textarea
+          id="up-extra-body"
+          className="min-h-24 max-h-56 font-mono"
+          placeholder={'{"metadata": {"project": "example"}}'}
+          aria-invalid={parseExtraBody(form.extraBody) === undefined}
+          spellCheck={false}
+          value={form.extraBody}
+          onChange={(event) => set({ extraBody: event.target.value })}
+        />
+      </FormItem>
+      <div className="flex flex-col gap-1.5">
+        <Label className="flex items-center gap-2.5 tw-body font-medium">
+          <Switch
+            checked={form.useClientPromptCacheKey}
+            onCheckedChange={(value) => set({ useClientPromptCacheKey: value === true })}
+            aria-describedby="up-client-cache-key-hint"
+          />
+          {t.cache}
+        </Label>
+        <p id="up-client-cache-key-hint" className="tw-label text-muted-foreground">{t.cacheHint}</p>
+      </div>
+    </>
+  );
+}
+
 const BALANCE_SETTINGS: BalanceSetting[] = ["auto", "off", "openrouter", "deepseek", "moonshot", "sub2api", "newapi", "thinkwatch"];
 
 /**
@@ -329,21 +370,25 @@ function AdvancedSettings({
   form,
   set,
   rules,
+  showExtraBody,
   limits,
   children,
 }: {
   form: UpstreamForm;
   set: (patch: Partial<UpstreamForm>) => void;
   rules: FieldRules;
+  showExtraBody: boolean;
   /** 用量上限那一块，在并发上限那几项下面 */
   limits: ReactNode;
   /** 请求头那一项：它跟着连接一节里密钥的显示开关 */
   children: ReactNode;
 }) {
   const t = useText(connectionSectionText);
+  const extras = useText(extraBodyText);
   const [open, setOpen] = useState(() => advancedNonDefault(form));
   const inside = [
     t.headers,
+    showExtraBody ? extras.label : null,
     rules.clientIdentity ? t.clientIdentity : null,
     t.onProxyFail,
     t.concurrency,

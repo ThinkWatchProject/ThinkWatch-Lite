@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Resource } from "@/lib/resource";
+import { sortKeys, sortRow, useSortable, type RowSort } from "@/routing/useReorder";
 import { Badge } from "@/ui/badge";
 import { AnimatedNumber, rowMotion, usePresentList } from "@/ui/motion";
 import { Popover, PopoverContent, PopoverTrigger } from "@/ui/popover";
@@ -40,6 +41,7 @@ import { AliasDialog } from "@/aliases/AliasDialog";
 import { ProviderTile, keepInRow, openRow } from "./parts";
 import { QUOTA_FULL, QuotaBar } from "./QuotaBar";
 import { upstreamTableText } from "./UpstreamTable.i18n";
+import { upstreamOrderText } from "./upstreamOrder.i18n";
 import { balanceFace, balanceTip, billingLine, sourceLabel, type BalanceFace } from "./balance";
 import { balanceText } from "./balance.i18n";
 import { overviewText } from "@/overview/overview.i18n";
@@ -71,7 +73,7 @@ export interface UpstreamActions {
 }
 
 /**
- * 上游列表。**只读** —— 改任何东西都走对话框，行上没有就地编辑的控件。
+ * 上游列表。拖动任一行调整显示顺序，单击打开编辑对话框。
  *
  * 单击一行（或 Enter）打开它的编辑对话框；行尾按钮和右键打开的是同一份操作。
  *
@@ -96,6 +98,7 @@ export function UpstreamTable({
   actions,
   selected,
   onSelect,
+  onReorder,
 }: {
   providers: ProviderView[];
   stats: Resource<UpstreamStats>;
@@ -120,8 +123,10 @@ export function UpstreamTable({
    */
   selected?: ReadonlySet<string>;
   onSelect?: (next: ReadonlySet<string>) => void;
+  onReorder?: (names: string[]) => void;
 }) {
   const t = useText(upstreamTableText);
+  const sortable = useSortable(providers, (p) => p.name, onReorder, { wholeRow: true });
   const picked = selected ?? new Set<string>();
   const pickedHere = providers.filter((p) => picked.has(p.name)).length;
   const toggle = (names: string[], on: boolean) => {
@@ -134,7 +139,7 @@ export function UpstreamTable({
   };
   // 额度的「多久后重置」随时间走：重画就行，不用再问 core
   const now = useNow();
-  const shown = usePresentList(providers, (p) => p.name);
+  const shown = usePresentList(sortable.list, (p) => p.name);
   const slots = useMemo(() => slotsByUpstream(stats.data?.buckets ?? undefined, since), [stats.data, since]);
   const found = useMemo(
     () => new Map(health?.upstreams.map((c) => [c.upstream, discrepancies(c)])),
@@ -154,7 +159,7 @@ export function UpstreamTable({
   return (
     // 窄窗口的几处让位（走势、套餐标签、状态文字）看的是页面这个容器（`@container/page`，
     // 和密钥页同一个断点）：默认窗口里内容约 860px，最窄约 580px
-    <Table>
+    <Table ref={sortable.table}>
       <TableHeader>
         <TableRow className="hover:bg-transparent">
           {onSelect && (
@@ -179,12 +184,22 @@ export function UpstreamTable({
       </TableHeader>
       <TableBody>
         {shown.map(({ item: p, key, presence }) => {
-          const items = menu(p, actions);
+          const sort = sortable.sortOf(p.name);
+          const items = menu(p, actions, sort);
+          const row = openRow(() => actions.edit(p.name), cn(
+            rowMotion(flash === p.name ? "enter" : presence),
+            sortRow(sort),
+            "motion-reorder-row",
+          ));
           return (
             <RowMenu key={key} items={items}>
               <TableRow
                 data-row={p.name}
-                {...openRow(() => actions.edit(p.name), rowMotion(flash === p.name ? "enter" : presence))}
+                {...row}
+                {...sort?.attrs}
+                {...sort?.handle}
+                aria-keyshortcuts={sort ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+                onKeyDown={sortKeys(sort, row.onKeyDown)}
               >
                 {onSelect && (
                   <TableCell className="pr-0" {...keepInRow}>
@@ -224,9 +239,15 @@ export function UpstreamTable({
   );
 }
 
-function menu(p: ProviderView, a: UpstreamActions): MenuItems {
+function menu(p: ProviderView, a: UpstreamActions, sort: RowSort | undefined): MenuItems {
   const t = textOf(upstreamTableText);
   const c = textOf(commonText);
+  const order = textOf(upstreamOrderText);
+  const moveItems: MenuItems = sort ? [
+    { kind: "item", label: order.up, disabled: sort.index === 0, onSelect: () => sort.move(-1) },
+    { kind: "item", label: order.down, disabled: sort.index === sort.count - 1, onSelect: () => sort.move(1) },
+    { kind: "sep" },
+  ] : [];
   return [
     { kind: "item", label: `${c.edit}…`, onSelect: () => a.edit(p.name) },
     { kind: "item", label: t.check, onSelect: () => a.test(p.name) },
@@ -242,6 +263,7 @@ function menu(p: ProviderView, a: UpstreamActions): MenuItems {
     { kind: "item", label: t.traffic, onSelect: () => a.traffic(p.name) },
     ...(a.share ? ([{ kind: "item", label: t.share, onSelect: () => a.share?.(p.name) }] as MenuItems) : []),
     { kind: "sep" },
+    ...moveItems,
     { kind: "item", label: p.disabled ? t.enable : t.disable, onSelect: () => a.toggle(p) },
     { kind: "item", label: t.locate, onSelect: () => a.locate(p.name) },
     { kind: "sep" },
