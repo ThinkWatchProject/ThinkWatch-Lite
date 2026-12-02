@@ -293,3 +293,38 @@ export const connectionSectionText = messages(
     },
   },
 );
+
+export const extraBodyText = messages(
+  {
+    label: "额外请求体",
+    hint: "为此上游的生成请求补充 JSON 字段。对象逐层合并。",
+    cache: "沿用客户端会话缓存键",
+    cacheHint: "协议转换后缺少 prompt_cache_key 时，使用客户端提交的值。",
+  },
+  {
+    label: "Extra request body",
+    hint: "Add JSON fields to generation requests for this upstream. Nested objects are merged.",
+    cache: "Reuse the client’s prompt cache key",
+    cacheHint: "Use the client’s prompt_cache_key when it is missing after protocol conversion.",
+  },
+  {
+    "zh-Hant": {
+      label: "額外請求主體",
+      hint: "為此上游的生成請求補充 JSON 欄位。物件逐層合併。",
+      cache: "沿用用戶端工作階段快取鍵",
+      cacheHint: "協定轉換後缺少 prompt_cache_key 時，使用用戶端提交的值。",
+    },
+    ko: {
+      label: "추가 요청 본문",
+      hint: "이 업스트림의 생성 요청에 JSON 필드를 추가합니다. 중첩 객체는 병합됩니다.",
+      cache: "클라이언트 프롬프트 캐시 키 재사용",
+      cacheHint: "프로토콜 변환 후 prompt_cache_key가 없으면 클라이언트가 보낸 값을 사용합니다.",
+    },
+    es: {
+      label: "Cuerpo adicional de la solicitud",
+      hint: "Añade campos JSON a las solicitudes de generación de este proveedor. Los objetos anidados se combinan.",
+      cache: "Reutilizar la clave de caché del cliente",
+      cacheHint: "Usa el valor de prompt_cache_key del cliente si falta tras la conversión del protocolo.",
+    },
+  },
+);
