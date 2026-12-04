@@ -6,6 +6,7 @@
 // 使用的时刻、价目表今天刷新过。
 import type {
   ClientView,
+  ConfigWritten,
   DryRunRequest,
   DryRunResult,
   ModelRow,
@@ -18,6 +19,7 @@ import type {
   SecurityDetail,
   Status,
 } from "@/types";
+import { sortUpstreams } from "@/upstreams/upstreamOrder";
 import OV_EN from "../core/en/overview.json";
 import KEYS_EN from "../core/en/keys.json";
 import SEC_EN from "../core/en/security.json";
@@ -235,9 +237,12 @@ const BODY_BYTES = 412 * 1024 ** 2;
 
 export function overview(lastSeen: Map<string, number>): Overview {
   const o = clone(FX.overview);
+  const order = upstreamOrder();
   return {
     ...o,
-    providers: providers(),
+    config_version: order?.version ?? o.config_version,
+    providers: order ? sortUpstreams(providers(), order.names) : providers(),
+    groups: order ? o.groups.map((group) => group.builtin ? { ...group, providers: order.names } : group) : o.groups,
     clients: o.clients.map((c) => ({ ...c, last_seen_ms: lastSeen.get(c.name) ?? null })),
     retention: { ...o.retention, body_bytes_now: BODY_BYTES },
   };
@@ -288,7 +293,22 @@ export function status(gatewayAddr: string, inFlight: number): Status {
 }
 
 /** 配置的版本号（core 算的内容哈希） */
-export const configVersion = () => FX.overview.config_version;
+const UPSTREAM_ORDER_KEY = "shot-core-upstream-order";
+const upstreamOrder = (): { names: string[]; version: string } | null =>
+  JSON.parse(localStorage.getItem(UPSTREAM_ORDER_KEY) ?? "null");
+
+export const configVersion = () => upstreamOrder()?.version ?? FX.overview.config_version;
+
+export function setUpstreamOrder(names: string[], baseVersion: string): ConfigWritten {
+  if (baseVersion !== configVersion()) {
+    throw msg("control.config_stale", "The configuration has changed.", {
+      base: baseVersion, current: configVersion(),
+    });
+  }
+  const version = `${baseVersion}-reordered`;
+  localStorage.setItem(UPSTREAM_ORDER_KEY, JSON.stringify({ names, version }));
+  return { version };
+}
 
 /** 配置文件原文。截图里不打开它，给一份读得通的 */
 export const CONFIG_TEXT = "# ~/.thinkwatch/config.yaml\nversion: 1\n";

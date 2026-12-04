@@ -1,6 +1,6 @@
 [package]
 name = "thinkwatch-lite"
-version = "2026.12.2"
+version = "2026.12.4"
 edition = "2024"
 # **这个数决定依赖能升到哪一版。**edition 2024 的解析器只挑声明的 Rust
 # 版本编得动的依赖：写 1.85 的时候，`cargo update` 一直停在旧的 time 和
@@ -67,6 +67,7 @@ tw-adopt = { path = "crates/tw-adopt" }
 tw-scan = { path = "crates/tw-scan" }
 tw-types = { workspace = true }
 tw-guard = { workspace = true }
+tw-yaml = { workspace = true }
 # 控制面的握手与加密（Noise NNpsk0），和 core 用的是同一份实现。握手里交换的控制面
 # 版本号来自 tw-api，所以两者必须钉在同一个 tag 上（见上面 `[workspace.dependencies]`）
 tw-link = { workspace = true }
@@ -88,6 +89,7 @@ serde = { version = "1", features = ["derive"] }
 url = "2"
 ipnet = "2"
 serde_json = "1"
+serde_yaml_ng = "0.10"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "process", "io-util"] }
 # 菜单栏的「今日」从这台机器的本地零点算起（`menubar::day_of`）。**时区只有桌面这边
