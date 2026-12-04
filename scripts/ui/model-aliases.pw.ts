@@ -104,8 +104,10 @@ test("pinned alias searches keep only the chosen upstream ID and permit literal 
 
   for (const [n, provider, model] of [[1, "anthropic", "claude-opus-5"], [2, "relay", "claude-sonnet-5"]] as const) {
     if (n === 2) await rule.getByRole("button", { name: "添加备用" }).click();
-    await rule.getByRole("combobox", { name: `第 ${n} 个指定模型的上游` }).click();
+    const upstream = rule.getByRole("combobox", { name: `第 ${n} 个指定模型的上游` });
+    await upstream.click();
     await page.getByRole("option", { name: provider, exact: true }).click();
+    await expect(upstream).toBeFocused();
     const raw = rule.getByRole("textbox", { name: "上游模型 ID" }).nth(n - 1);
     await raw.fill("manual-id");
     await raw.press("ArrowDown");
@@ -121,8 +123,10 @@ test("pinned alias searches keep only the chosen upstream ID and permit literal 
     await expect(raw).toHaveValue(model);
   }
   await rule.getByRole("button", { name: "添加备用" }).click();
-  await rule.getByRole("combobox", { name: "第 3 个指定模型的上游" }).click();
+  const thirdUpstream = rule.getByRole("combobox", { name: "第 3 个指定模型的上游" });
+  await thirdUpstream.click();
   await page.getByRole("option", { name: "deepseek", exact: true }).click();
+  await expect(thirdUpstream).toBeFocused();
   await rule.getByRole("textbox", { name: "上游模型 ID" }).nth(2).fill("manual-only");
   const models = rule.locator("[data-reorder-row]");
   const first = (await models.first().boundingBox())!;
