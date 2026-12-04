@@ -644,6 +644,79 @@ async fn the_generic_call_speaks_every_shape() {
     assert!(w.is_ok(), "{:?}", w.err());
 }
 
+#[tokio::test]
+async fn upstream_order_is_saved_to_core_and_used_for_failover() {
+    use thinkwatch_lite_lib::upstreams::save_order;
+    use tw_api::{ConfigWrite, DryRunRequest, ep};
+
+    let core = Core::start();
+    core.wait_ready().await;
+    let c = core.ok().pin().unwrap();
+    let config = c.call::<ep::GetConfig>(&[], &()).await.unwrap();
+    let providers = r#"- name: first # comment travels with this upstream
+  base_url: http://127.0.0.1:1/v1
+  protocol: openai-chat
+  models: [ordering-test]
+- name: second
+  base_url: http://127.0.0.1:2/v1
+  protocol: openai-chat
+  models: [ordering-test]"#;
+    let text = tw_yaml::put(
+        &config.text,
+        &tw_yaml::path!["providers"],
+        tw_yaml::Put::Block(providers),
+    )
+    .unwrap();
+    let written = c
+        .call::<ep::PutConfig>(
+            &[],
+            &ConfigWrite {
+                base_version: config.version,
+                text,
+            },
+        )
+        .await
+        .unwrap();
+    let request: DryRunRequest =
+        serde_json::from_value(serde_json::json!({ "model": "ordering-test", "route": "default" }))
+            .unwrap();
+    let before = c.call::<ep::DryRun>(&[], &request).await.unwrap();
+    assert_eq!(before.candidates, ["first", "second"]);
+
+    let names = ["second".into(), "first".into()];
+    let reordered = save_order(&c, &names, &written.version).await.unwrap();
+    let overview = c.call::<ep::Overview>(&[], &()).await.unwrap();
+    let group = overview.groups.iter().find(|group| group.builtin).unwrap();
+    assert_eq!(group.providers, names);
+    assert_eq!(
+        overview
+            .providers
+            .iter()
+            .map(|provider| &provider.name)
+            .collect::<Vec<_>>(),
+        names.iter().collect::<Vec<_>>()
+    );
+    let after = c.call::<ep::DryRun>(&[], &request).await.unwrap();
+    assert_eq!(after.candidates, names);
+    let saved = c.call::<ep::GetConfig>(&[], &()).await.unwrap();
+    assert_eq!(saved.version, reordered.version);
+    assert!(
+        saved
+            .text
+            .contains("name: first # comment travels with this upstream")
+    );
+    assert!(saved.text.find("name: second").unwrap() < saved.text.find("name: first").unwrap());
+
+    let stale = save_order(&c, &["first".into(), "second".into()], &written.version)
+        .await
+        .unwrap_err();
+    assert_eq!(stale.into_msg().code, "control.config_stale");
+    assert_eq!(
+        c.call::<ep::GetConfig>(&[], &()).await.unwrap().text,
+        saved.text
+    );
+}
+
 /// Bedrock 上游照对话框交上去的样子存得进去：API 密钥、访问密钥、AWS profile 三种
 /// 都行；密钥和 profile 混着写被拒并带码。标准地址认得出协议和区域
 #[tokio::test]

@@ -14,9 +14,9 @@ import type { Adopted, ConnView, Tested } from "@/connection/api";
 import type { AppInfo, HotkeyView, LanguageView, MenubarStyle, NoticeMode, ThemeView, UiZoom } from "@/settings/api";
 import type { Offer, UpdateView } from "@/updateFlow";
 import type { UpstreamStats } from "@/upstreams/api";
-import type { ClientsResponse, CoreStatus, Dashboard, ImportLink, KeyUsage, McpTargetView, PlanView, ScanReport } from "@/types";
+import type { ClientsResponse, ConfigWritten, CoreStatus, Dashboard, ImportLink, KeyUsage, McpTargetView, PlanView, ScanReport } from "@/types";
 import { CORE, CHATGPT_WINDOWS } from "./core";
-import { LOCAL_GATEWAY, status } from "./config";
+import { LOCAL_GATEWAY, setUpstreamOrder, status } from "./config";
 import { IN_FLIGHT, costBucketsBy, costBy, dashboard, upstreamLatency, upstreamTokenRate } from "./traffic";
 import { clientsResponse, mcpTargets, plan, scanReport, setClientOrder } from "./clients";
 import { NOTICES, APP_VERSION, SERVER, autostart, connView, langView, menubar, noticeMode, tested, themeView, updateView } from "./app";
@@ -58,6 +58,7 @@ interface Commands {
   // 概览与用量（Rust 侧从 core 取齐了一起给）
   dashboard: [Span, Dashboard];
   upstream_stats: [Span & { egressSinceMs: [number, number, number] }, UpstreamStats];
+  reorder_upstreams: [{ names: string[]; baseVersion: string }, ConfigWritten];
   key_usage: [Span, KeyUsage];
   // 提醒
   notices_list: [void, Notice[]];
@@ -123,6 +124,10 @@ const COMMANDS: Table = {
     const { sinceMs, bucketMs } = need("dashboard", a, "sinceMs", "bucketMs");
     // 订阅额度是此刻的状态，和上游页同一份（dashboard.rs 同样问 `/quota`）
     return { ...dashboard(sinceMs, bucketMs), quotas: [{ provider: "chatgpt", windows: CHATGPT_WINDOWS() }] };
+  },
+  reorder_upstreams: (a) => {
+    const req = need("reorder_upstreams", a, "names", "baseVersion");
+    return setUpstreamOrder(req.names, req.baseVersion);
   },
   upstream_stats: (a) => {
     const { sinceMs, bucketMs, egressSinceMs } = need("upstream_stats", a, "sinceMs", "bucketMs", "egressSinceMs");
