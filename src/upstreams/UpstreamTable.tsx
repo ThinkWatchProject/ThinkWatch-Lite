@@ -73,7 +73,7 @@ export interface UpstreamActions {
 }
 
 /**
- * 上游列表。拖动任一行调整显示顺序，单击打开编辑对话框。
+ * 上游列表。拖动任一行调整上游顺序，单击打开编辑对话框。
  *
  * 单击一行（或 Enter）打开它的编辑对话框；行尾按钮和右键打开的是同一份操作。
  *
@@ -126,7 +126,7 @@ export function UpstreamTable({
   onReorder?: (names: string[]) => void;
 }) {
   const t = useText(upstreamTableText);
-  const sortable = useSortable(providers, (p) => p.name, onReorder, { wholeRow: true });
+  const sortable = useSortable(providers, (p) => p.name, onReorder);
   const picked = selected ?? new Set<string>();
   const pickedHere = providers.filter((p) => picked.has(p.name)).length;
   const toggle = (names: string[], on: boolean) => {
@@ -189,16 +189,13 @@ export function UpstreamTable({
           const row = openRow(() => actions.edit(p.name), cn(
             rowMotion(flash === p.name ? "enter" : presence),
             sortRow(sort),
-            "motion-reorder-row",
           ));
           return (
             <RowMenu key={key} items={items}>
               <TableRow
                 data-row={p.name}
                 {...row}
-                {...sort?.attrs}
-                {...sort?.handle}
-                aria-keyshortcuts={sort ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+                {...sort?.row}
                 onKeyDown={sortKeys(sort, row.onKeyDown)}
               >
                 {onSelect && (

@@ -496,13 +496,19 @@ function manualNow(): ManualClient[] {
   ];
 }
 
+const ORDER_KEY = "shot-client-order";
+
+export function setClientOrder(order: string[]) {
+  localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+}
+
 export function clientsResponse(): ClientsResponse {
   return {
     gateway_base: base(),
     keys: ["default", "claude-code", "codex", "cursor"],
     clients: clientsNow(),
     manual: manualNow(),
-    order: [],
+    order: JSON.parse(localStorage.getItem(ORDER_KEY) ?? "[]") as string[],
   };
 }
 
