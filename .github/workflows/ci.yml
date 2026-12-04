@@ -83,7 +83,9 @@ jobs:
 
   browser:
     name: Browser interactions
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    # Keep this image aligned with @playwright/test in pnpm-lock.yaml.
+    container: mcr.microsoft.com/playwright:v1.65.1-noble
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -92,7 +94,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm test:ui
       - uses: actions/upload-artifact@v4
         if: failure()
