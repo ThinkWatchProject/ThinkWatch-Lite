@@ -237,6 +237,7 @@ pub fn run() {
             export::save_export,
             export::open_import,
             upstreams::upstream_stats,
+            upstreams::reorder_upstreams,
             aliases::alias_hints,
             notices::commands::notices_list,
             notices::commands::mark_notice_read,

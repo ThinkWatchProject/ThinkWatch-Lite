@@ -11,6 +11,7 @@ import type {
   ChatgptLogin,
   ChatgptLoginMode,
   ChatgptLoginStatus,
+  ConfigWritten,
   CostBucketGroup,
   CostGroup,
   LatencyView,
@@ -54,6 +55,8 @@ export interface UpstreamStats {
 export const api = {
   createProvider: (save: ProviderSave) => call("CreateProvider", save),
   updateProvider: (name: string, save: ProviderSave) => call("UpdateProvider", save, name),
+  reorderProviders: (names: string[], baseVersion: string) =>
+    invoke<ConfigWritten>("reorder_upstreams", { names, baseVersion }),
   deleteProvider: (name: string, baseVersion: string) =>
     call("DeleteProvider", { base_version: baseVersion }, name),
   testProvider: (test: ProviderTest) => call("TestProvider", test),
