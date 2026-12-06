@@ -78,6 +78,23 @@ function roundTrips(p: ProviderView) {
 }
 
 describe("分享上游：链接里的提议", () => {
+  it("round-trips Azure OpenAI v1 through the existing custom link format", () => {
+    const azure = view({
+      name: "azure",
+      base_url: "https://resource.openai.azure.com/openai/v1",
+      key: null,
+      auth_header: "api-key",
+      headers: [{ name: "api-key", value: "mock-azure-key" }],
+      protocol: "openai-responses",
+    });
+    const { proposal } = shareProposal(azure, NONE, true);
+    expect(proposal.service).toBe("custom");
+    expect(proposal.key).toBeNull();
+    expect(proposal.headers).toEqual([{ name: "api-key", value: "mock-azure-key" }]);
+    expect(shareProposal(azure, NONE, false).proposal.headers).toEqual([]);
+    roundTrips(azure);
+  });
+
   it("各种服务分享出去再按链接新建，表单和原来的一样", () => {
     roundTrips(view({ balance_setting: "sub2api", base_url: "https://relay.example", protocol: null, protocol_explicit: false, forward_client_identity: true, max_concurrent: 8, models: ["m-1"], models_only: ["claude-*"] }));
     roundTrips(view({ name: "anthropic", base_url: "https://api.anthropic.com", headers: [], protocol: "anthropic", protocol_explicit: false }));
