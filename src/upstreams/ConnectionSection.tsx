@@ -232,7 +232,11 @@ export function ConnectionSection({
                 id="up-url"
                 className="font-mono"
                 value={form.baseUrl}
-                placeholder={preset.id === "thinkwatch" ? "https://gateway.example.com" : "https://api.example.com"}
+                placeholder={
+                  preset.urlPlaceholder ?? (preset.id === "thinkwatch"
+                      ? "https://gateway.example.com"
+                      : "https://api.example.com")
+                }
                 onChange={(e) =>
                   set({
                     baseUrl: e.target.value,
@@ -303,7 +307,7 @@ export function ConnectionSection({
           <HeaderEditor
             form={form}
             set={set}
-            auth={authRow(form, preview?.auth_header ?? editing?.auth_header ?? null, showKey, {
+            auth={authRow(form, (form.saved?.legacyKeyHeader ? undefined : preset.keyHeader) ?? preview?.auth_header ?? editing?.auth_header ?? null, showKey, {
               unknown: t.authUnknown,
               token: t.renewedToken,
               signed: t.signedPerRequest,

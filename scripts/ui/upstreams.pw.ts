@@ -14,7 +14,7 @@ test("upstream drag changes the built-in group and the order survives reload", a
 
   const cell = rows.first().locator("td").nth(1);
   await cell.click();
-  const editor = page.getByRole("dialog", { name: "编辑上游" });
+  const editor = page.getByRole("dialog", { name: "编辑提供商" });
   await expect(editor).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(editor).toBeHidden();

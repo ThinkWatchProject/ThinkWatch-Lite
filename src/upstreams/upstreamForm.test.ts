@@ -86,6 +86,22 @@ function fresh(patch: Partial<UpstreamForm>): UpstreamForm {
   return { ...blankForm(), name: "relay", baseUrl: "https://relay.example", ...patch };
 }
 
+describe("Azure OpenAI v1", () => {
+  it("passes the API key as a Core custom header with the existing Responses protocol", () => {
+    const form = {
+      ...applyPreset(blankForm(), "azure", []),
+      baseUrl: "https://resource.openai.azure.com/openai/v1",
+      key: "mock-azure-key",
+    };
+    expect(connectionMissing(form, null, [])).toBeNull();
+    const input = toInput(form);
+    expect(input.protocol).toBe("openai-responses");
+    expect(input.key).toBeUndefined();
+    expect(input.headers).toEqual([{ name: "api-key", value: "mock-azure-key" }]);
+    expect(connectionMissing({ ...form, baseUrl: "https://resource.openai.azure.com" }, null, [])).not.toBeNull();
+  });
+});
+
 describe("编辑时回填原样", () => {
   it("地址、密钥和请求头按配置里写的回填，没改就原样交回", () => {
     const p = view();

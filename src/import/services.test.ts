@@ -69,13 +69,13 @@ function minimal(s: Service, auth: ImportAuth): ImportProposal {
 }
 
 describe("导入链接的服务表和新建对话框对得上", () => {
-  it("同样的服务类型，同样的顺序", () => {
-    expect(T.services.map((s) => s.id)).toEqual(PRESETS.map((p) => p.id));
+  it("同样的服务类型，同样的顺序，Azure v1 使用已有的自定义链接格式", () => {
+    expect(T.services.map((s) => s.id)).toEqual(PRESETS.filter((p) => p.id !== "azure").map((p) => p.id));
   });
 
   it("每一种服务：认证方式、地址、协议、密钥、转发客户端身份、余额来源、计费方式", () => {
-    for (const [i, s] of T.services.entries()) {
-      const p = PRESETS[i]!;
+    for (const s of T.services) {
+      const p = PRESETS.find((preset) => preset.id === s.id)!;
       const at = `${s.id}`;
       // AWS profile 读这台机器上的凭证文件：链接不能选它
       expect(p.auth.filter((a) => a !== "aws-profile"), at).toEqual(s.auth);
