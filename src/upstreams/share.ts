@@ -122,7 +122,8 @@ export function shareProposal(p: ProviderView, extra: ShareExtra, secrets: boole
   } else {
     auth = f.authMode;
   }
-  let service = (chatgpt ? "openai" : f.preset) as ImportService;
+  // Azure v1 fits the existing custom import format, including its URL and protocol.
+  let service = (chatgpt ? "openai" : f.preset === "azure" ? "custom" : f.preset) as ImportService;
   if (!chatgpt && auth !== "account" && !fits(presetById(service), f, auth)) service = "custom";
   if (service === "custom" && (auth === "aws-keys" || auth === "account")) auth = "key";
   const preset = presetById(service);
@@ -194,6 +195,11 @@ export function shareProposal(p: ProviderView, extra: ShareExtra, secrets: boole
   if (headers.length > 0 && !secrets) left.add("secrets");
   if (headers.length > 0 && secrets && headers.some((h) => isEnv(h.value))) left.add("env");
   const shareHeaders = secrets && auth !== "account" && !headers.some((h) => isEnv(h.value)) ? headers : [];
+  const keyHeader = presetById(f.preset).keyHeader;
+  if (key && keyHeader && auth === "key") {
+    shareHeaders.push({ name: keyHeader, value: key });
+    key = null;
+  }
 
   const billing = p.billing === (preset.billing ?? "per-token") ? null : p.billing;
   const perToken = (billing ?? preset.billing ?? "per-token") === "per-token";

@@ -10,7 +10,7 @@ describe("服务类型那一步的格子", () => {
   it("三组，按设计稿的顺序；自定义收尾", () => {
     const ids = (g: string) => PRESETS.filter((p) => p.group === g).map((p) => p.id);
     expect(ids("vendor")).toEqual(["anthropic", "openai", "gemini", "deepseek", "zai"]);
-    expect(ids("platform")).toEqual(["bedrock", "openrouter", "thinkwatch", "sub2api", "newapi"]);
+    expect(ids("platform")).toEqual(["bedrock", "azure", "openrouter", "thinkwatch", "sub2api", "newapi"]);
     expect(ids("local")).toEqual(["ollama", "custom"]);
     expect(PRESETS.at(-1)).toBe(CUSTOM);
     expect(new Set(PRESETS.map((p) => p.id)).size).toBe(PRESETS.length);
@@ -25,6 +25,7 @@ describe("服务类型那一步的格子", () => {
       deepseek: "DeepSeek 系列模型",
       zai: "GLM 系列模型",
       bedrock: "AWS 上托管的多家模型",
+      azure: "Azure 上部署的 OpenAI 模型",
       openrouter: "多家模型的聚合平台",
       thinkwatch: "ThinkWatch 企业网关",
       sub2api: "API 中转平台",
@@ -56,6 +57,7 @@ describe("服务类型那一步的格子", () => {
       deepseek: null,
       zai: null,
       bedrock: null,
+      azure: null,
       openrouter: null,
       thinkwatch: "thinkwatch",
       sub2api: "sub2api",
@@ -74,6 +76,7 @@ describe("服务类型那一步的格子", () => {
       deepseek: ["key"],
       zai: ["key", "account"],
       bedrock: ["key", "aws-keys", "aws-profile"],
+      azure: ["key"],
       openrouter: ["key"],
       // 中转平台和企业网关只发 API 密钥：认证方式那一行不出现
       thinkwatch: ["key"],
@@ -91,6 +94,7 @@ describe("服务类型那一步的格子", () => {
     const choice = PRESETS.filter((p) => p.protocols).map((p) => [p.id, p.protocols]);
     expect(choice).toEqual([
       ["openai", ["openai-chat", "openai-responses"]],
+      ["azure", ["openai-chat", "openai-responses"]],
       ["sub2api", "all"],
       ["newapi", "all"],
       ["custom", "all"],

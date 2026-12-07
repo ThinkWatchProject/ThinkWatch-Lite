@@ -28,7 +28,7 @@ export const upstreamsPageText = messages(
     tabs: { upstreams: "上游", proxies: "代理", pricing: "价目表" },
     linkTest: "链路测速",
     speedTest: "推理测速",
-    newUpstream: "新建上游",
+    newUpstream: "添加提供商",
     /** 多选之后工具条上的那一个：所选上游导出为部分配置包 */
     exportSelected: (n: number) => `导出所选 ${n} 个上游…`,
     /** 空状态里「新建上游」旁边的两个（新安装时） */
@@ -87,7 +87,7 @@ export const upstreamsPageText = messages(
     tabs: { upstreams: "Upstreams", proxies: "Proxies", pricing: "Price sheets" },
     linkTest: "Connection test",
     speedTest: "Inference test",
-    newUpstream: "New upstream",
+    newUpstream: "Add provider",
     exportSelected: (n: number) => (n === 1 ? "Export 1 selected upstream…" : `Export ${n} selected upstreams…`),
     importConfig: "Import config…",
     joinSync: "Join sync…",
@@ -253,7 +253,7 @@ export const upstreamsPageText = messages(
       tabs: { upstreams: "Proveedores", proxies: "Proxies", pricing: "Fichas de precios" },
       linkTest: "Prueba de conexión",
       speedTest: "Ensayo de inferencia",
-      newUpstream: "Nueva fase anterior",
+      newUpstream: "Añadir proveedor",
       exportSelected: (n: number) => (n === 1 ? "Exportar 1 seleccionado en sentido ascendente…" : `Exportar ${n} del proveedor seleccionadas…`),
       importConfig: "Importar configuración…",
       joinSync: "Unirse a la sincronización…",
