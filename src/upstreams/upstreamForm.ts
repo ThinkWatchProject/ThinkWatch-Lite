@@ -36,6 +36,7 @@ import {
   CHATGPT_HOST,
   CUSTOM,
   ZAI_ENDPOINTS,
+  isAzureOpenAiV1,
   nameFromUrl,
   presetById,
   serviceOf,
@@ -92,6 +93,7 @@ export interface SavedTraits {
    * 服务（`retarget`），那一栏不能跟着消失
    */
   balance: boolean;
+  legacyKeyHeader?: boolean;
 }
 
 /**
@@ -473,6 +475,8 @@ export function formFromView(p: ProviderView): UpstreamForm {
     balance,
     signedIn: p.signed_in,
   });
+  const keyHeader = authMode === "key" && !p.key ? presetById(service.preset).keyHeader : undefined;
+  const headerKey = keyHeader && p.headers?.find((header) => header.name.toLowerCase() === keyHeader);
   return {
     preset: service.preset,
     zaiFamily: service.family,
@@ -480,8 +484,8 @@ export function formFromView(p: ProviderView): UpstreamForm {
     baseUrl: p.base_url,
     protocol,
     authMode,
-    key: p.key ?? "",
-    headers: (p.headers ?? []).map((h) => headerRow(h.name, h.value)),
+    key: p.key ?? (headerKey ? headerKey.value : ""),
+    headers: (p.headers ?? []).filter((h) => h !== headerKey).map((h) => headerRow(h.name, h.value)),
     extraBody: p.extra_body ? JSON.stringify(p.extra_body, null, 2) : "",
     useClientPromptCacheKey: p.use_client_prompt_cache_key === true,
     oauthSaved: p.oauth
@@ -518,7 +522,8 @@ export function formFromView(p: ProviderView): UpstreamForm {
     saved: {
       authMode,
       protocol,
-      key: (p.key ?? "") !== "",
+      key: (p.key ?? "") !== "" || Boolean(headerKey),
+      legacyKeyHeader: Boolean(p.key && presetById(service.preset).keyHeader),
       clientIdentity: p.forward_client_identity,
       otherUrl: zaiSiteOf(p.base_url) === null,
       signedIn: p.signed_in,
@@ -538,7 +543,13 @@ export function formFromView(p: ProviderView): UpstreamForm {
  * 由人改一个，和手填一样
  */
 export function formFromImport(p: ImportProposal, taken: string[]): UpstreamForm {
-  const preset = presetById(p.service);
+  const preset = presetById(
+    p.service === "custom" && p.auth === "key" && p.base_url && isAzureOpenAiV1(p.base_url)
+      ? "azure"
+      : p.service,
+  );
+  const keyHeader = preset.keyHeader;
+  const headerKey = keyHeader && p.headers.find((header) => header.name.toLowerCase() === keyHeader);
   const zaiFamily: ZaiFamily = p.site ?? "bigmodel";
   const baseUrl =
     p.base_url ??
@@ -550,8 +561,8 @@ export function formFromImport(p: ImportProposal, taken: string[]): UpstreamForm
     baseUrl,
     protocol: p.protocol ?? preset.protocol,
     authMode: p.auth,
-    key: p.key ?? "",
-    headers: p.headers.map((h) => headerRow(h.name, h.value)),
+    key: p.key ?? (headerKey ? headerKey.value : ""),
+    headers: p.headers.filter((h) => h !== headerKey).map((h) => headerRow(h.name, h.value)),
     oauthRefresh: p.oauth?.refresh ?? "",
     oauthEndpoint: p.oauth?.endpoint ?? "",
     oauthClientId: p.oauth?.client_id ?? "",
@@ -766,12 +777,16 @@ export function parseExtraBody(text: string): Record<string, unknown> | undefine
 export function toInput(f: UpstreamForm): ProviderInput {
   const balance = f.balance ?? presetById(f.preset).balance;
   const sendKey = fieldRules(f).key || (f.saved != null && authModeOf(f) === "account");
+  const key = sendKey ? f.key.trim() || undefined : undefined;
+  const keyHeader = authModeOf(f) === "key" && !f.saved?.legacyKeyHeader ? presetById(f.preset).keyHeader : undefined;
+  const headers = headerInputs(f);
+  if (key && keyHeader) headers.push({ name: keyHeader, value: key });
   return {
     name: f.name,
     base_url: f.baseUrl.trim(),
     ...(balance ? { balance } : {}),
-    key: sendKey ? f.key.trim() || undefined : undefined,
-    headers: headerInputs(f),
+    key: keyHeader ? undefined : key,
+    headers,
     extra_body: parseExtraBody(f.extraBody),
     use_client_prompt_cache_key: f.useClientPromptCacheKey,
     oauth: oauthChange(f),
@@ -910,6 +925,7 @@ export function connectionMissing(
   if (name === "") return t.name;
   if (name !== original && taken.includes(name)) return t.nameTaken(name);
   if (f.baseUrl.trim() === "") return t.baseUrl;
+  if (f.preset === "azure" && !isAzureOpenAiV1(f.baseUrl)) return t.azureEndpoint;
   // core 不收的两种写法（`config.base_url_backslash`、`config.base_url_userinfo`）：在这里就说
   if (f.baseUrl.includes("\\")) return t.baseUrlBackslash;
   if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i.test(f.baseUrl.trim())) return t.baseUrlUserinfo;
