@@ -807,26 +807,6 @@ export function toInput(f: UpstreamForm): ProviderInput {
   };
 }
 
-/**
- * 「高级设置」里的几项有没有不是默认值的：写了请求头、打开了转发客户端身份、代理不可用时
- * 改为直连、写了并发上限、最低生成速度或用量上限、「自定义」的余额来源不是自动识别。**有就自动展开** —— 收着的一节里
- * 藏着一项在起作用的设置，和没写一样看不见。只有名称或只有值的请求头也算：那一行正等着补全，
- * 保存按不下去
- */
-export function advancedNonDefault(f: UpstreamForm): boolean {
-  return (
-    f.headers.some((h) => h.name.trim() !== "" || h.value.trim() !== "") ||
-    f.extraBody.trim() !== "" ||
-    f.useClientPromptCacheKey ||
-    f.forwardClientIdentity ||
-    f.onProxyFail !== "fail" ||
-    f.maxConcurrent.trim() !== "" ||
-    f.minSpeed.trim() !== "" ||
-    f.limits.length > 0 ||
-    (fieldRules(f).balance && (f.balance ?? "auto") !== "auto")
-  );
-}
-
 /** 并发上限最多写多少（core 的 `MAX_PROVIDER_CONCURRENCY`） */
 export const MAX_CONCURRENCY = 1000;
 
