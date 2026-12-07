@@ -1,4 +1,4 @@
-import { PROVIDER_PRESETS } from "@/generated/core-provider-presets";
+import { PROVIDER_PRESETS } from "@/generated/tw-api";
 import { textOf } from "@/i18n";
 import type { BalanceSetting, Billing, Protocol, ZaiFamily } from "@/types";
 import { presetsText } from "./presets.i18n";
