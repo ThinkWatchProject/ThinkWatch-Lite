@@ -222,13 +222,13 @@ export function StepNav<T extends string>({
   onPick?: (id: T) => void;
 }) {
   return (
-    <ol className="flex items-center gap-1">
+    <ol className="flex flex-wrap items-center gap-1">
       {steps.map((s, i) => {
         const on = s.id === current;
         const reachable = (!done || done.has(s.id) || on) && !(locked?.has(s.id) && !on);
         return (
           <li key={s.id} className="flex items-center gap-1">
-            {i > 0 && <span aria-hidden className="mx-1 h-px w-6 bg-border" />}
+            {i > 0 && <span aria-hidden className="h-px w-1.5 bg-border sm:mx-1 sm:w-6" />}
             <Button
               variant="ghost"
               size="sm"

@@ -1,7 +1,7 @@
 import { Label } from "@/ui/label";
 import { useState, type ReactNode } from "react";
-import { ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, PlugIcon } from "lucide-react";
-import { Button, DISCLOSURE } from "@/ui/button";
+import { CircleAlertIcon, CircleCheckIcon, PlugIcon } from "lucide-react";
+import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Textarea } from "@/ui/textarea";
 import { SelectField, SelectOption } from "@/ui/select-field";
@@ -44,7 +44,6 @@ import {
 import { FormItem, Note, SummaryRow } from "./parts";
 import { nameFromUrl, presetById, type AuthMode } from "./presets";
 import {
-  advancedNonDefault,
   authModeOf,
   concurrencyOf,
   describeModelList,
@@ -55,7 +54,6 @@ import {
   isBedrock,
   oauthKept,
   parseExtraBody,
-  type FieldRules,
   type UpstreamForm,
 } from "./upstreamForm";
 
@@ -134,25 +132,29 @@ export interface ZaiAccount {
   onSignIn: () => void;
 }
 
-/**
- * 连接：名称和出站代理一行，地址和协议、区域一行（协议、区域只在有得选时出现，地址下面一句说明），
- * 凭据，最后是收起的「高级设置」（请求头、转发客户端身份、代理不可用时、并发上限、用量上限）。新建和
- * 编辑是同一张表单；新建时第一步选的服务类型已经定了的几项（地址、协议、要不要密钥）不再问，
- * 见 `presets.ts`。
- *
- * 认证方式那一行和 Z.ai 的站点在这一节上面（`AuthField`、`SiteField`），新建时登录账号
- * 这一节整个让位给登录那一块；编辑 Z.ai / BigModel 上游时账号登录只占密钥那一栏的位置。
- *
- * **「检测连接」只在编辑时有**（`check`），在这一节最后，结果整句写在它下面（`CheckButton`）。
- * 新建时点「下一步」就检测，通过了结果在「模型」一步顶上，没通过时对话框底部说原因（见
- * `UpstreamDialog`）。
- */
+export function ConnectionLayout({ children, network }: { children: ReactNode; network: ReactNode }) {
+  const t = useText(connectionSectionText);
+  return (
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <section className="flex min-w-0 flex-col gap-3">
+        <h3 className="tw-head font-medium">{t.connectionAuth}</h3>
+        {children}
+      </section>
+      <aside className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3">
+        <h3 className="tw-head font-medium">{t.networkLimits}</h3>
+        {network}
+      </aside>
+    </div>
+  );
+}
+
 export function ConnectionSection({
   form,
   set,
   editing,
   ov,
   preview,
+  head,
   onNewProxy,
   account,
   check,
@@ -163,6 +165,7 @@ export function ConnectionSection({
   editing: ProviderView | null;
   ov: Overview;
   preview: ProviderPreview | null;
+  head: ReactNode;
   onNewProxy: () => void;
   /** 编辑 Z.ai / BigModel 上游、它在能登录的那一边时有；认证方式是账号登录时显示 */
   account?: ZaiAccount;
@@ -194,9 +197,45 @@ export function ConnectionSection({
   const showRegion = bedrock && (region !== null || mode !== "key");
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* 名称和出站代理在每种认证方式下都是这一行：换认证方式时它们不挪地方 */}
-      <div className="grid grid-cols-2 gap-4">
+    <ConnectionLayout network={
+      <>
+        <ProxyField ov={ov} value={form.proxy} onChange={(proxy) => set({ proxy })} onNewProxy={onNewProxy} />
+        {form.proxy !== "direct" && (
+          <FormItem label={t.onProxyFail} htmlFor="up-proxy-fail">
+            <SelectField
+              id="up-proxy-fail"
+              className="w-full"
+              value={form.onProxyFail}
+              onValueChange={(nextValue) => set({ onProxyFail: nextValue === "direct" ? "direct" : "fail" })}
+            >
+              <SelectOption value="fail">{t.failWithError}</SelectOption>
+              <SelectOption value="direct">{t.fallBackDirect}</SelectOption>
+            </SelectField>
+          </FormItem>
+        )}
+        <ConcurrencyField form={form} set={set} />
+        <MinSpeedField form={form} set={set} />
+        <LimitsField form={form} set={set} editing={editing} rowDays={ov.retention.row_days} />
+        {rules.balance && (
+          <FormItem label={t.balanceSource} htmlFor="up-balance">
+            <SelectField
+              id="up-balance"
+              className="w-full"
+              value={form.balance ?? "auto"}
+              onValueChange={(nextValue) => set({ balance: nextValue as BalanceSetting })}
+            >
+              {BALANCE_SETTINGS.map((b) => (
+                <SelectOption key={b} value={b}>
+                  {b === "auto" ? t.balanceAuto : b === "off" ? t.balanceOff : sourceLabel(b)}
+                </SelectOption>
+              ))}
+            </SelectField>
+          </FormItem>
+        )}
+      </>
+    }>
+      {head}
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         <FormItem label={t.name} htmlFor="up-name">
           <Input
             id="up-name"
@@ -206,66 +245,44 @@ export function ConnectionSection({
             onChange={(e) => set({ name: e.target.value })}
           />
         </FormItem>
-        <ProxyField ov={ov} value={form.proxy} onChange={(proxy) => set({ proxy })} onNewProxy={onNewProxy} />
+        {rules.url && (
+          <FormItem label={t.baseUrl} htmlFor="up-url" desc={t.baseUrlDesc}>
+            <Input
+              id="up-url"
+              className="font-mono"
+              value={form.baseUrl}
+              placeholder={
+                preset.urlPlaceholder ?? (preset.id === "thinkwatch"
+                    ? "https://gateway.example.com"
+                    : "https://api.example.com")
+              }
+              onChange={(e) =>
+                set({
+                  baseUrl: e.target.value,
+                  // 新建时名称跟着地址猜，直到用户自己填了
+                  name:
+                    !editing && (form.name === "" || form.name === freeName(nameFromUrl(form.baseUrl), taken))
+                      ? freeName(nameFromUrl(e.target.value), taken)
+                      : form.name,
+                })
+              }
+            />
+          </FormItem>
+        )}
+        {rules.protocols && (
+          <FormItem label={t.protocol} htmlFor="up-protocol">
+            <ProtocolSelect form={form} set={set} options={rules.protocols} auto={autoProtocol} />
+          </FormItem>
+        )}
+        {showRegion && (
+          <FormItem label={t.region} htmlFor="up-region" desc={region === null ? t.signingRegionDesc : undefined}>
+            <RegionSelect
+              value={region ?? form.awsRegion.trim()}
+              onChange={(r) => (region !== null ? set({ baseUrl: bedrockUrl(r) }) : set({ awsRegion: r }))}
+            />
+          </FormItem>
+        )}
       </div>
-
-      {/*
-        地址、协议、区域排成一行：地址占两份，协议、区域各占一份（协议只在真有得选时给选，只说
-        一种接口的服务选了那一格就定了）。地址由这一格定了的（Z.ai 按站点）不显示，剩下的各占一半
-      */}
-      {(rules.url || rules.protocols || showRegion) && (
-        <div
-          className={cn(
-            "grid items-start gap-4",
-            !rules.url
-              ? "grid-cols-2"
-              : rules.protocols && showRegion
-                ? "grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]"
-                : rules.protocols || showRegion
-                  ? "grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
-                  : "grid-cols-1",
-          )}
-        >
-          {rules.url && (
-            <FormItem label={t.baseUrl} htmlFor="up-url" desc={t.baseUrlDesc}>
-              <Input
-                id="up-url"
-                className="font-mono"
-                value={form.baseUrl}
-                placeholder={
-                  preset.urlPlaceholder ?? (preset.id === "thinkwatch"
-                      ? "https://gateway.example.com"
-                      : "https://api.example.com")
-                }
-                onChange={(e) =>
-                  set({
-                    baseUrl: e.target.value,
-                    // 新建时名称跟着地址猜，直到用户自己填了
-                    name:
-                      !editing && (form.name === "" || form.name === freeName(nameFromUrl(form.baseUrl), taken))
-                        ? freeName(nameFromUrl(e.target.value), taken)
-                        : form.name,
-                  })
-                }
-              />
-            </FormItem>
-          )}
-          {rules.protocols && (
-            <FormItem label={t.protocol} htmlFor="up-protocol">
-              <ProtocolSelect form={form} set={set} options={rules.protocols} auto={autoProtocol} />
-            </FormItem>
-          )}
-          {showRegion && (
-            <FormItem label={t.region} htmlFor="up-region" desc={region === null ? t.signingRegionDesc : undefined}>
-              <RegionSelect
-                value={region ?? form.awsRegion.trim()}
-                onChange={(r) => (region !== null ? set({ baseUrl: bedrockUrl(r) }) : set({ awsRegion: r }))}
-              />
-            </FormItem>
-          )}
-        </div>
-      )}
-
       {rules.key && (
         <FormItem label={t.apiKey} htmlFor="up-key" desc={remote ? rt.keyHint : undefined}>
           <SecretInput
@@ -295,34 +312,37 @@ export function ConnectionSection({
         </FormItem>
       )}
 
-      <AdvancedSettings
-        form={form}
-        set={set}
-        rules={rules}
-        showExtraBody={ov.provider_request_extras === true}
-        limits={<LimitsField form={form} set={set} editing={editing} rowDays={ov.retention.row_days} />}
-      >
+      <div className="flex min-w-0 flex-col gap-3 border-t border-border pt-3">
         {/* 连着远程 core 时 `${变量名}` 读的是服务器上的环境 */}
-        <FormItem label={t.headers} hint={remote ? rt.headersHint : t.headersHint}>
-          <HeaderEditor
-            form={form}
-            set={set}
-            auth={authRow(form, (form.saved?.legacyKeyHeader ? undefined : preset.keyHeader) ?? preview?.auth_header ?? editing?.auth_header ?? null, showKey, {
-              unknown: t.authUnknown,
-              token: t.renewedToken,
-              signed: t.signedPerRequest,
-            })}
-          />
-        </FormItem>
+        <HeaderEditor
+          heading={t.headers}
+          hint={remote ? rt.headersHint : t.headersHint}
+          form={form}
+          set={set}
+          auth={authRow(form, (form.saved?.legacyKeyHeader ? undefined : preset.keyHeader) ?? preview?.auth_header ?? editing?.auth_header ?? null, showKey, {
+            unknown: t.authUnknown,
+            token: t.renewedToken,
+            signed: t.signedPerRequest,
+          })}
+        />
         {ov.provider_request_extras && <ExtraBodyEditor form={form} set={set} />}
-      </AdvancedSettings>
-
+        {rules.clientIdentity && (
+          <div className="flex flex-col gap-1.5">
+            <Label className="flex items-center gap-2.5 tw-body font-medium">
+              <Switch
+                checked={form.forwardClientIdentity}
+                onCheckedChange={(c) => set({ forwardClientIdentity: c === true })}
+              />
+              {t.clientIdentity}
+            </Label>
+            <p className="tw-label text-muted-foreground">{t.clientIdentityDesc}</p>
+          </div>
+        )}
+      </div>
       {check && <CheckButton {...check} />}
-    </div>
+    </ConnectionLayout>
   );
 }
-
-/** 「余额来源」能选的：自动识别、不读取，然后是认得的几种来源 */
 
 function ExtraBodyEditor({
   form,
@@ -337,7 +357,7 @@ function ExtraBodyEditor({
       <FormItem label={t.label} htmlFor="up-extra-body" hint={t.hint}>
         <Textarea
           id="up-extra-body"
-          className="min-h-24 max-h-56 font-mono"
+          rows={2} className="min-h-12 max-h-56 font-mono"
           placeholder={'{"metadata": {"project": "example"}}'}
           aria-invalid={parseExtraBody(form.extraBody) === undefined}
           spellCheck={false}
@@ -361,117 +381,6 @@ function ExtraBodyEditor({
 }
 
 const BALANCE_SETTINGS: BalanceSetting[] = ["auto", "off", "openrouter", "deepseek", "moonshot", "sub2api", "newapi", "thinkwatch"];
-
-/**
- * 「高级设置」：请求头、转发客户端身份（中转站和自定义才有）、代理不可用时、并发上限、余额来源
- * （只有自定义：别的服务由服务类型定），最后是整行的用量上限。
- *
- * **默认收起**，收起时那一行写着里面有哪几项；有一项不是默认值就自动展开（`advancedNonDefault`）
- * —— 收着的一节里藏着一项在起作用的设置，等于看不见它。展开与否在这一节出现时定，之后由
- * 用户收放
- */
-function AdvancedSettings({
-  form,
-  set,
-  rules,
-  showExtraBody,
-  limits,
-  children,
-}: {
-  form: UpstreamForm;
-  set: (patch: Partial<UpstreamForm>) => void;
-  rules: FieldRules;
-  showExtraBody: boolean;
-  /** 用量上限那一块，在并发上限那几项下面 */
-  limits: ReactNode;
-  /** 请求头那一项：它跟着连接一节里密钥的显示开关 */
-  children: ReactNode;
-}) {
-  const t = useText(connectionSectionText);
-  const extras = useText(extraBodyText);
-  const [open, setOpen] = useState(() => advancedNonDefault(form));
-  const inside = [
-    t.headers,
-    showExtraBody ? extras.label : null,
-    rules.clientIdentity ? t.clientIdentity : null,
-    t.onProxyFail,
-    t.concurrency,
-    t.minSpeed,
-    rules.balance ? t.balanceSource : null,
-    t.limits,
-  ].filter((x): x is string => x !== null);
-  return (
-    <div className="flex flex-col gap-3">
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-expanded={open}
-        aria-controls="up-advanced"
-        onClick={() => setOpen((o) => !o)}
-        className={cn("-ml-2 w-fit max-w-full gap-2 px-2", DISCLOSURE)}
-      >
-        <ChevronRightIcon className={cn("text-muted-foreground motion-bar", open && "rotate-90")} />
-        <span className="font-medium">{t.advanced}</span>
-        {!open && <span className="truncate font-normal text-muted-foreground">{inside.join(t.listSep)}</span>}
-      </Button>
-      {/*
-        展开时一项接一项：请求头整行，转发客户端身份和它的说明，然后是几项短的（代理不可用时、
-        并发上限，自定义还有余额来源）两两并排，生成过慢时中断整行，用量上限整行在最后
-      */}
-      {open && (
-        <div id="up-advanced" className="flex flex-col gap-4 motion-fade">
-          {children}
-          {/* 只有中转站和自定义的服务会只接受特定客户端；各家官方的接口不看这个 */}
-          {rules.clientIdentity && (
-            <div className="flex flex-col gap-1.5">
-              <Label className="flex items-center gap-2.5 tw-body font-medium">
-                <Switch
-                  checked={form.forwardClientIdentity}
-                  onCheckedChange={(c) => set({ forwardClientIdentity: c === true })}
-                />
-                {t.clientIdentity}
-              </Label>
-              <p className="tw-label text-muted-foreground">{t.clientIdentityDesc}</p>
-            </div>
-          )}
-          <div className="grid grid-cols-2 gap-4">
-            <FormItem label={t.onProxyFail} htmlFor="up-proxy-fail">
-              <SelectField
-                id="up-proxy-fail"
-                className="w-full"
-                value={form.onProxyFail}
-                disabled={form.proxy === "direct"}
-                onValueChange={(nextValue) => set({ onProxyFail: nextValue === "direct" ? "direct" : "fail" })}
-              >
-                <SelectOption value="fail">{t.failWithError}</SelectOption>
-                <SelectOption value="direct">{t.fallBackDirect}</SelectOption>
-              </SelectField>
-            </FormItem>
-            <ConcurrencyField form={form} set={set} />
-            {rules.balance && (
-              <FormItem label={t.balanceSource} htmlFor="up-balance">
-                <SelectField
-                  id="up-balance"
-                  className="w-full"
-                  value={form.balance ?? "auto"}
-                  onValueChange={(nextValue) => set({ balance: nextValue as BalanceSetting })}
-                >
-                  {BALANCE_SETTINGS.map((b) => (
-                    <SelectOption key={b} value={b}>
-                      {b === "auto" ? t.balanceAuto : b === "off" ? t.balanceOff : sourceLabel(b)}
-                    </SelectOption>
-                  ))}
-                </SelectField>
-              </FormItem>
-            )}
-          </div>
-          <MinSpeedField form={form} set={set} />
-          {limits}
-        </div>
-      )}
-    </div>
-  );
-}
 
 /**
  * 出站代理：直连、系统代理（连着远程 core 时是服务器的）、各个代理，最后一项新建一个。
@@ -557,11 +466,7 @@ export function ConcurrencyField({
   );
 }
 
-/**
- * 生成过慢时中断：一句话里两个格子，「生成速度低于 [ ] token/秒持续 [20] 秒时中断」。速度空着
- * 是不中断（格子里写着「关闭」）；判定时长缺省 20，显式填着。**写错了当场标红**，保存按不下去
- * （`connectionMissing`）。账号上游的「账号」一节也用它
- */
+/** 速度留空时关闭此限制。判定时长独立保存，沿用 Core 的取值范围。 */
 export function MinSpeedField({
   form,
   set,
@@ -581,29 +486,17 @@ export function MinSpeedField({
   } as const;
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 tw-body font-medium">
-        <span>{t.minSpeedBefore}</span>
-        <Input
-          id="up-min-speed"
-          {...numeric}
-          className="w-20 font-mono tabular-nums"
-          aria-label={t.minSpeedRate}
-          value={form.minSpeed}
-          placeholder={t.minSpeedOff}
-          aria-invalid={badRate || undefined}
-          onChange={(e) => set({ minSpeed: e.target.value.trim() })}
-        />
-        <span>{t.minSpeedMiddle}</span>
-        <Input
-          id="up-min-speed-window"
-          {...numeric}
-          className="w-16 font-mono tabular-nums"
-          aria-label={t.minSpeedWindow}
-          value={form.minSpeedWindow}
-          aria-invalid={badWindow || undefined}
-          onChange={(e) => set({ minSpeedWindow: e.target.value.trim() })}
-        />
-        <span>{t.minSpeedAfter}</span>
+      <div className="grid grid-cols-2 items-end gap-2">
+        <FormItem label={t.minSpeedRate} htmlFor="up-min-speed">
+          <Input id="up-min-speed" {...numeric} className="font-mono tabular-nums"
+            value={form.minSpeed} placeholder={t.minSpeedOff} aria-invalid={badRate || undefined}
+            onChange={(event) => set({ minSpeed: event.target.value.trim() })} />
+        </FormItem>
+        <FormItem label={t.minSpeedWindow} htmlFor="up-min-speed-window">
+          <Input id="up-min-speed-window" {...numeric} className="font-mono tabular-nums"
+            value={form.minSpeedWindow} aria-invalid={badWindow || undefined}
+            onChange={(event) => set({ minSpeedWindow: event.target.value.trim() })} />
+        </FormItem>
       </div>
       <p className="tw-label text-muted-foreground">
         {badRate || badWindow ? (

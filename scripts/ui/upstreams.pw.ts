@@ -64,3 +64,29 @@ test("a rejected upstream reorder restores the order from Core", async ({ page }
   await expect(page.getByText("无法保存列表顺序")).toBeVisible();
   await expect.poll(names).toEqual(initial);
 });
+
+test("provider connection keeps the auth header beside the network settings and the footer in view", async ({ page }) => {
+  await page.goto("/scripts/shots/index.html?scene=upstreams&lang=zh");
+  await page.waitForFunction(() => window.__shot?.state === "ready");
+  await page.getByRole("button", { name: "添加提供商", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "添加提供商" });
+  await dialog.getByRole("button", { name: /Anthropic/ }).click();
+  await dialog.locator("#up-key").fill("example-key");
+  await expect(dialog.getByText("●".repeat(10), { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "自定义请求头" })).toBeVisible();
+  const body = dialog.locator('[data-slot="upstream-dialog-body"]');
+  const main = body.locator("section").first();
+  const rail = body.locator("aside");
+  const left = (await main.boundingBox())!;
+  const right = (await rail.boundingBox())!;
+  expect(right.x).toBeGreaterThanOrEqual(left.x + left.width - 1);
+  expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+
+  await page.setViewportSize({ width: 390, height: 640 });
+  await dialog.getByRole("button", { name: "添加请求头" }).click();
+  await rail.scrollIntoViewIfNeeded();
+  const stackedMain = (await main.boundingBox())!;
+  expect((await rail.boundingBox())!.y).toBeGreaterThanOrEqual(stackedMain.y + stackedMain.height - 1);
+  expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(dialog.getByRole("button", { name: "下一步" })).toBeInViewport({ ratio: 1 });
+});

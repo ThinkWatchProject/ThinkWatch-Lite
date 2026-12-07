@@ -33,10 +33,14 @@ export function HeaderEditor({
   form,
   set,
   auth,
+  heading,
+  hint,
 }: {
   form: UpstreamForm;
   set: (patch: Partial<UpstreamForm>) => void;
   auth: AuthRow | null;
+  heading: string;
+  hint: string;
 }) {
   const t = useText(headerEditorText);
   const common = useText(commonText);
@@ -62,6 +66,14 @@ export function HeaderEditor({
 
   return (
     <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="tw-body font-medium">{heading}</h3>
+        <Button variant="outline" size="sm" className="w-fit" onClick={add}>
+          <PlusIcon />
+          {t.add}
+        </Button>
+      </div>
+      <p className="tw-label text-muted-foreground">{hint}</p>
       {auth && (
         <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_4rem] items-center gap-2">
           <div className={locked}>
@@ -121,10 +133,6 @@ export function HeaderEditor({
           </Button>
         </div>
       ))}
-      <Button variant="outline" size="sm" className="w-fit" onClick={add}>
-        <PlusIcon />
-        {t.add}
-      </Button>
     </div>
   );
 }
