@@ -76,7 +76,7 @@ test("an upstream model joins an existing alias only after preview and save", as
 test("the upstream editor can create another alias for an already included ID", async ({ page }) => {
   await open(page, "upstreams");
   await page.getByRole("row", { name: /^选择 anthropic / }).click();
-  const upstream = page.getByRole("dialog", { name: "编辑上游" });
+  const upstream = page.getByRole("dialog", { name: "编辑提供商" });
   await upstream.getByRole("button", { name: "模型", exact: true }).click();
   await upstream.getByRole("button", { name: "claude-opus-5 的操作", exact: true }).click();
   await page.getByRole("menuitem", { name: "设置别名…" }).click();
