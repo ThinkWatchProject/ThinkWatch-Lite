@@ -25,7 +25,7 @@ import { useText } from "@/i18n";
 import { commonText } from "@/i18n/common.i18n";
 import { api } from "./api";
 import { chatgptAccountText } from "./ChatgptAccountSection.i18n";
-import { ConcurrencyField, MinSpeedField } from "./ConnectionSection";
+import { ConnectionLayout, ConcurrencyField, MinSpeedField } from "./ConnectionSection";
 import { LimitsField } from "./LimitsField";
 import { coreText, errorText, planLabel, proxyKindLabel, quotaWindowBefore } from "./labels";
 import { DialogError, FormItem } from "./parts";
@@ -118,16 +118,8 @@ export function ChatgptAccountSection({
   const available = list.filter((c) => c.status === AVAILABLE);
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-4">
-        <FormItem label={t.name} htmlFor="cg-name">
-          <Input
-            id="cg-name"
-            className="font-mono"
-            value={form.name}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-        </FormItem>
+    <ConnectionLayout network={
+      <>
         <FormItem label={t.egress} htmlFor="cg-proxy" desc={t.egressDesc}>
           <SelectField
             id="cg-proxy"
@@ -146,12 +138,20 @@ export function ChatgptAccountSection({
         </FormItem>
         {/* 账号一样限制同时进行的请求 */}
         <ConcurrencyField form={form} set={set} />
-      </div>
 
-      <MinSpeedField form={form} set={set} />
+        <MinSpeedField form={form} set={set} />
 
-      <LimitsField form={form} set={set} editing={editing} rowDays={ov.retention.row_days} />
-
+        <LimitsField form={form} set={set} editing={editing} rowDays={ov.retention.row_days} />
+      </>
+    }>
+      <FormItem label={t.name} htmlFor="cg-name">
+        <Input
+          id="cg-name"
+          className="font-mono"
+          value={form.name}
+          onChange={(e) => set({ name: e.target.value })}
+        />
+      </FormItem>
       <LoginBox editing={editing} onRelogin={onRelogin} />
 
       {!broken && (
@@ -259,7 +259,7 @@ export function ChatgptAccountSection({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </ConnectionLayout>
   );
 }
 

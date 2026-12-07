@@ -3,7 +3,6 @@ import { setLang } from "@/i18n";
 import type { ImportProposal, ProviderView } from "@/types";
 import { ZAI_ENDPOINTS } from "./presets";
 import {
-  advancedNonDefault,
   applyPreset,
   authModeOf,
   blankForm,
@@ -113,7 +112,6 @@ describe("按导入链接预填新建对话框", () => {
       scopeList: ["gpt-5*"],
       billing: "per-token",
     });
-    expect(advancedNonDefault(f)).toBe(true);
     const input = toInput(f);
     expect(input).toMatchObject({
       name: "hk-relay",
@@ -213,10 +211,9 @@ describe("按导入链接预填新建对话框", () => {
     expect(fieldRules(k).url).toBe(false);
   });
 
-  it("自定义：余额来源照链接，显示在高级设置里", () => {
+  it("自定义提供商保留导入链接的余额来源", () => {
     const f = formFromImport(proposal({ base_url: "https://relay.example", balance: "newapi" }), []);
     expect(fieldRules(f).balance).toBe(true);
-    expect(advancedNonDefault(f)).toBe(true);
     expect(toInput(f).balance).toBe("newapi");
   });
 });
@@ -369,12 +366,9 @@ describe("余额来源", () => {
       ...patch,
     }) as ProviderView;
 
-  it("只有自定义显示；不是自动识别时高级设置展开", () => {
+  it("只有自定义提供商显示余额来源", () => {
     const custom = applyPreset(blankForm(), "custom", []);
     expect(fieldRules(custom).balance).toBe(true);
-    expect(advancedNonDefault(custom)).toBe(false);
-    expect(advancedNonDefault({ ...custom, balance: "auto" })).toBe(false);
-    expect(advancedNonDefault({ ...custom, balance: "off" })).toBe(true);
     for (const id of ["anthropic", "sub2api", "thinkwatch", "ollama"]) {
       expect(fieldRules(applyPreset(blankForm(), id, [])).balance, id).toBe(false);
     }

@@ -3,7 +3,6 @@ import { setLang } from "@/i18n";
 import type { ProviderView } from "@/types";
 import { serviceOf } from "./presets";
 import {
-  advancedNonDefault,
   applyPreset,
   authModeOf,
   authOptions,
@@ -685,10 +684,6 @@ describe("用量上限", () => {
     expect(limitsMissing({ limits: [{ ...first!, max: "" }, ...rest] }, 90)).toBe("填写用量上限的数值");
     expect(limitsMissing({ limits: [{ ...first!, every: "61" }, ...rest] }, 90)).toBe("修正用量上限");
   });
-
-  it("有用量上限时高级设置自动展开", () => {
-    expect(advancedNonDefault(formFromView(view({ headers: [], limits })))).toBe(true);
-  });
 });
 
 describe("新建时的凭据", () => {
@@ -899,42 +894,6 @@ describe("编辑对话框里手动添加的模型", () => {
     const next = { ...f, ...withManualRemoved(f, "x", false) };
     expect(next.scopeList).toEqual([]);
     expect(modelsMissing(next)).toBe("至少选择一个模型");
-  });
-});
-
-describe("高级设置自动展开", () => {
-  it("新建时四项都是默认值：收起", () => {
-    for (const id of ["openai", "sub2api", "custom", "bedrock"]) {
-      expect(advancedNonDefault(applyPreset(blankForm(), id, []))).toBe(false);
-    }
-  });
-
-  it("任何一项不是默认值就展开：请求头、转发客户端身份、代理不可用时改为直连、并发上限", () => {
-    const f = applyPreset(blankForm(), "sub2api", []);
-    expect(advancedNonDefault({ ...f, headers: [headerRow("X-Org", "o-1")] })).toBe(true);
-    expect(advancedNonDefault({ ...f, forwardClientIdentity: true })).toBe(true);
-    expect(advancedNonDefault({ ...f, onProxyFail: "direct" })).toBe(true);
-    expect(advancedNonDefault({ ...f, maxConcurrent: "4" })).toBe(true);
-    expect(advancedNonDefault({ ...f, minSpeed: "15" })).toBe(true);
-    // 判定时长只在速度填了时起作用
-    expect(advancedNonDefault({ ...f, minSpeedWindow: "60" })).toBe(false);
-    // 写错的并发上限也算：要让人看见那一格才改得了
-    expect(advancedNonDefault({ ...f, maxConcurrent: "abc" })).toBe(true);
-  });
-
-  it("只写了名称或只写了值的请求头也展开；空着的一行不算", () => {
-    const f = blankForm();
-    expect(advancedNonDefault({ ...f, headers: [headerRow("X-Org", "")] })).toBe(true);
-    expect(advancedNonDefault({ ...f, headers: [headerRow("", "v")] })).toBe(true);
-    expect(advancedNonDefault({ ...f, headers: [headerRow("  ", " ")] })).toBe(false);
-    expect(advancedNonDefault({ ...f, maxConcurrent: "  " })).toBe(false);
-  });
-
-  it("编辑时按已保存的：写了请求头的上游打开就是展开的，没写的收起", () => {
-    expect(advancedNonDefault(formFromView(view()))).toBe(true);
-    expect(advancedNonDefault(formFromView(view({ headers: [] })))).toBe(false);
-    expect(advancedNonDefault(formFromView(view({ headers: [], max_concurrent: 2 })))).toBe(true);
-    expect(advancedNonDefault(formFromView(view({ headers: [], proxy: "hk", on_proxy_fail: "direct" })))).toBe(true);
   });
 });
 

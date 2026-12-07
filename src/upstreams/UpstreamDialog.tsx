@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LinkIcon } from "lucide-react";
 import { Input } from "@/ui/input";
 import { Banner } from "@/ui/banner";
@@ -37,6 +37,7 @@ import { ChatgptAccountSection } from "./ChatgptAccountSection";
 import {
   AuthField,
   CheckSummary,
+  ConnectionLayout,
   ConnectionSection,
   ProxyField,
   SiteField,
@@ -131,10 +132,7 @@ interface SignedIn {
  * 随意切换**，「保存」一次提交所有分节的改动 —— core 那边是一次写入、一个
  * 配置版本。取消不写入任何东西。
  *
- * **高度固定，内容高了中间那一块滚**。选项少、空白多的步（选服务类型、只要一把密钥的连接、
- * 登录）收拾紧凑，在默认窗口（1100×720）里一屏放下；设置多的步（展开的高级设置、OAuth、账号
- * 的额度与重置卡）可以滚，滚动条不算毛病。**不为了省掉滚动条**把选项挤成几栏、删掉有用的
- * 说明、或者把结果藏进悬停里。长列表（模型表、价格表）在自己的框里滚，框按剩下的高度收放。
+ * 连接与账号页随内容确定高度，溢出时只滚动正文。模型和计费页为长列表保留稳定高度。
  *
  * **新建时点「下一步」就检测连接**：按钮转圈，通过了进「模型」，结果写在那一步顶上；没通过就
  * 留在这一步，底部一条红色横幅说原因，给「重试」和「仍然继续」—— 有的上游不接受检测却能用，
@@ -710,83 +708,97 @@ export function UpstreamDialog({
   /** 新建走到模型、计费时标题旁带上名称 */
   const named = mode.kind === "create" && (section === "models" || section === "billing") && form.name.trim() !== "";
 
+  const connectionHead = (
+    <ConnectionHead
+      form={form}
+      signedIn={signedIn}
+      frozen={login.waiting || signedIn != null}
+      siteFrozen={siteLocked(form)}
+      onAuth={(m) => setForm((f) => retarget(withAuth(f, m, taken)))}
+      onSite={(family) => setForm((f) => retarget(withSite(f, family, taken)))}
+    />
+  );
+  const connectionPage = section === "connection" || section === "account";
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       {/*
-        固定高度：切换分节时对话框不跳动，内容高了中间那一块滚。点到对话框外面不关 —— 填了
+        连接页按内容确定高度，长表单只滚动正文。点到对话框外面不关 —— 填了
         一半的表单不该因为一次误点丢掉；Esc、×、取消照常。登录进行中关掉就是放弃这一次登录
         （`useAccountLogin` 卸载时取消）
       */}
       <DialogContent
-        className="flex h-[min(88vh,760px)] flex-col gap-4 sm:max-w-[900px]"
+        className={`flex max-h-[min(90dvh,760px)] flex-col gap-3 sm:max-w-[min(900px,calc(100%-2rem))] ${connectionPage ? "" : "h-[min(88dvh,760px)]"}`}
         onInteractOutside={(e) => e.preventDefault()}
         // 导入链接打开的不是点出来的：焦点放在对话框上，不落到第一个按钮上画一圈焦点框
         onOpenAutoFocus={imported ? focusSelf : undefined}
       >
-        <DialogHeader className="flex-row items-center gap-3">
-          {/* 新建：第一步还没选，标题旁没有标志；选定之后每一步都带着 */}
-          {editing ? (
-            // 认出来的服务：和新建时第二步一样带它的标志。没有固定地址的三种按服务画（企业网关是
-            // 应用自己的标志），别的按这个上游实际的地址画（BigModel 那一边是智谱的标志）
-            ["thinkwatch", "sub2api", "newapi"].includes(service.id) ? (
-              <PresetTile preset={service} />
+        <div className={`flex shrink-0 flex-col gap-3 ${connectionPage ? "border-b border-border pb-3 md:flex-row md:items-center md:justify-between md:pr-8" : ""}`}>
+          <DialogHeader className="min-w-0 flex-row items-center gap-3">
+            {/* 新建：第一步还没选，标题旁没有标志；选定之后每一步都带着 */}
+            {editing ? (
+              // 认出来的服务：和新建时第二步一样带它的标志。没有固定地址的三种按服务画（企业网关是
+              // 应用自己的标志），别的按这个上游实际的地址画（BigModel 那一边是智谱的标志）
+              ["thinkwatch", "sub2api", "newapi"].includes(service.id) ? (
+                <PresetTile preset={service} />
+              ) : (
+                <ProviderTile p={editing} />
+              )
             ) : (
-              <ProviderTile p={editing} />
-            )
-          ) : (
-            section !== "service" && <PresetTile preset={service} />
-          )}
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <DialogTitle className="tw-title">{editing ? t.titleEdit : t.titleNew}</DialogTitle>
-            {editing && !account && service.id !== CUSTOM.id ? (
-              // 认出来的服务：名字和服务类型，和新建时一样；地址、协议在表单里
-              <DialogDescription className="truncate">
-                <span className="font-mono text-foreground">{editing.name}</span> · {service.label}
-              </DialogDescription>
-            ) : editing ? (
-              <DialogDescription className="truncate">
-                <span className="font-mono text-foreground">{editing.name}</span> ·{" "}
-                {protocolLabel(editing.protocol)}
-                {/*
-                  账号上游的地址是登录给的，改不了，写出来只是噪声：那一格和列表里一样写
-                  登的是哪个账号
-                */}
-                {account ? email && ` · ${email}` : ` · ${shortUrl(editing.base_url)}`}
-              </DialogDescription>
-            ) : (
-              // 第一步选定的服务类型，之后每一步都看得见；还没选时写这一步要做什么
-              <DialogDescription className="truncate">
-                {section === "service" ? (
-                  t.pickService
-                ) : (
-                  <>
-                    {service.label}
-                    {named && (
-                      <>
-                        {" · "}
-                        <span className="font-mono text-foreground">{form.name.trim()}</span>
-                      </>
-                    )}
-                  </>
-                )}
-              </DialogDescription>
+              section !== "service" && <PresetTile preset={service} />
+            )}
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <DialogTitle className="tw-title">{editing ? t.titleEdit : t.titleNew}</DialogTitle>
+              {editing && !account && service.id !== CUSTOM.id ? (
+                // 认出来的服务：名字和服务类型，和新建时一样；地址、协议在表单里
+                <DialogDescription className="truncate">
+                  <span className="font-mono text-foreground">{editing.name}</span> · {service.label}
+                </DialogDescription>
+              ) : editing ? (
+                <DialogDescription className="truncate">
+                  <span className="font-mono text-foreground">{editing.name}</span> ·{" "}
+                  {protocolLabel(editing.protocol)}
+                  {/*
+                    账号上游的地址是登录给的，改不了，写出来只是噪声：那一格和列表里一样写
+                    登的是哪个账号
+                  */}
+                  {account ? email && ` · ${email}` : ` · ${shortUrl(editing.base_url)}`}
+                </DialogDescription>
+              ) : (
+                // 第一步选定的服务类型，之后每一步都看得见；还没选时写这一步要做什么
+                <DialogDescription className="truncate">
+                  {section === "service" ? (
+                    t.pickService
+                  ) : (
+                    <>
+                      {service.label}
+                      {named && (
+                        <>
+                          {" · "}
+                          <span className="font-mono text-foreground">{form.name.trim()}</span>
+                        </>
+                      )}
+                    </>
+                  )}
+                </DialogDescription>
+              )}
+            </div>
+          </DialogHeader>
+
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <StepNav
+              steps={sections}
+              current={section}
+              done={editing ? undefined : visited}
+              locked={locked}
+              onPick={go}
+            />
+            {section === "service" && (
+              <div className="ml-auto">
+                <ServiceSearch value={query} onChange={setQuery} />
+              </div>
             )}
           </div>
-        </DialogHeader>
-
-        <div className="flex shrink-0 items-center gap-4">
-          <StepNav
-            steps={sections}
-            current={section}
-            done={editing ? undefined : visited}
-            locked={locked}
-            onPick={go}
-          />
-          {section === "service" && (
-            <div className="ml-auto">
-              <ServiceSearch value={query} onChange={setQuery} />
-            </div>
-          )}
         </div>
 
         {/* 占的是中间那一块的高度：放不下时那一块滚 */}
@@ -817,16 +829,9 @@ export function UpstreamDialog({
           )}
           {section === "connection" && (
             <div className="flex flex-col gap-4">
-              <ConnectionHead
-                form={form}
-                signedIn={signedIn}
-                frozen={login.waiting || signedIn != null}
-                siteFrozen={siteLocked(form)}
-                onAuth={(m) => setForm((f) => retarget(withAuth(f, m, taken)))}
-                onSite={(family) => setForm((f) => retarget(withSite(f, family, taken)))}
-              />
               {signingIn ? (
                 <AccountStep
+                  head={connectionHead}
                   form={form}
                   set={set}
                   ov={ov}
@@ -849,6 +854,7 @@ export function UpstreamDialog({
                 />
               ) : (
                 <ConnectionSection
+                  head={connectionHead}
                   form={form}
                   set={set}
                   editing={editing}
@@ -930,7 +936,7 @@ export function UpstreamDialog({
 
         <DialogError error={error} />
 
-        <DialogFooter className="items-center">
+        <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 py-2.5">
           {editing ? (
             <>
               {blocking && <span className="mr-auto tw-label text-muted-foreground">{blocking}</span>}
@@ -951,11 +957,11 @@ export function UpstreamDialog({
               {section === "connection" && signedIn ? (
                 <span className="tw-label text-muted-foreground sm:mr-auto">{t.createdNote}</span>
               ) : login.waiting ? (
-                <Button variant="outline" className="sm:mr-auto" onClick={() => void login.cancel()}>
+                <Button variant="outline" className="mr-auto" onClick={() => void login.cancel()}>
                   {t.cancelSignIn}
                 </Button>
               ) : (
-                <Button variant="outline" className="sm:mr-auto" onClick={onClose}>
+                <Button variant="outline" className="mr-auto" onClick={onClose}>
                   {c.cancel}
                 </Button>
               )}
@@ -1188,13 +1194,14 @@ function ConnectionHead({
 }
 
 /**
- * 「账号」一步：名称和出站代理（和 API 密钥时同一行、同一个位置），下面是登录那一块；登录
+ * 「账号」一步：名称与登录状态在主栏，代理在侧栏；登录
  * 之后再回到这一步，那一块换成一行已登录的账号和「重新登录」。
  *
  * 名称的检查按 core 的规矩：ChatGPT 账号不能和已有的上游重名；Z.ai / BigModel 同名、
  * 同一个站点的上游是给它换一把密钥，写明是替换，不算重名。
  */
 function AccountStep({
+  head,
   form,
   set,
   ov,
@@ -1211,6 +1218,7 @@ function AccountStep({
   set: (patch: Partial<UpstreamForm>) => void;
   ov: Overview;
   login: AccountLogin;
+  head: ReactNode;
   /**
    * 同名、同一站点的 Z.ai / BigModel 上游可以换一把密钥。导入链接打开的不可以：链接只新建，
    * 不改已有的上游，同名的要换一个名称
@@ -1233,28 +1241,28 @@ function AccountStep({
     existing.base_url.replace(/\/+$/, "") === ZAI_ENDPOINTS[family].replace(/\/+$/, "");
   const taken = existing != null && !replaces;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-4">
-        <FormItem label={t.name} htmlFor="up-name">
-          <Input
-            id="up-name"
-            className="font-mono"
-            value={form.name}
-            disabled={frozen}
-            aria-invalid={taken || undefined}
-            onChange={(e) => set({ name: e.target.value })}
-          />
-          {taken && <p className="tw-label text-destructive">{t.nameTaken}</p>}
-          {replaces && <p className="tw-label text-muted-foreground">{t.nameReplaces}</p>}
-        </FormItem>
-        <ProxyField
-          ov={ov}
-          value={form.proxy}
-          onChange={(proxy) => set({ proxy })}
-          onNewProxy={onNewProxy}
+    <ConnectionLayout network={
+      <ProxyField
+        ov={ov}
+        value={form.proxy}
+        onChange={(proxy) => set({ proxy })}
+        onNewProxy={onNewProxy}
+        disabled={frozen}
+      />
+    }>
+      {head}
+      <FormItem label={t.name} htmlFor="up-name">
+        <Input
+          id="up-name"
+          className="font-mono"
+          value={form.name}
           disabled={frozen}
+          aria-invalid={taken || undefined}
+          onChange={(e) => set({ name: e.target.value })}
         />
-      </div>
+        {taken && <p className="tw-label text-destructive">{t.nameTaken}</p>}
+        {replaces && <p className="tw-label text-muted-foreground">{t.nameReplaces}</p>}
+      </FormItem>
       {signedIn ? (
         <AccountLine
           kind={login.kind}
@@ -1269,6 +1277,6 @@ function AccountStep({
           blocked={name === "" || taken}
         />
       )}
-    </div>
+    </ConnectionLayout>
   );
 }
