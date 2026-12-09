@@ -84,6 +84,7 @@ fn every_menu_action_round_trips_without_losing_its_target() {
         Action::OpenRequest(123),
         Action::OpenNotice("notice\nkey".into()),
         Action::AllNotices,
+        Action::ClearNotices,
         Action::Settings,
         Action::CopyAddress,
         Action::CopyKey,

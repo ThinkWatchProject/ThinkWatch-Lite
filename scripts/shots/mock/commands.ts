@@ -55,6 +55,7 @@ interface Commands {
   pick_connection: [void, void];
   picker_fit: [void, void];
   update_fit: [void, void];
+  update_reveal: [void, void];
   // 概览与用量（Rust 侧从 core 取齐了一起给）
   dashboard: [Span, Dashboard];
   upstream_stats: [Span & { egressSinceMs: [number, number, number] }, UpstreamStats];
@@ -119,6 +120,7 @@ const COMMANDS: Table = {
   pick_connection: done,
   picker_fit: done,
   update_fit: done,
+  update_reveal: done,
 
   dashboard: (a) => {
     const { sinceMs, bucketMs } = need("dashboard", a, "sinceMs", "bucketMs");

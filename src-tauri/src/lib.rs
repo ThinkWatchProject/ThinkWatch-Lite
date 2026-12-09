@@ -282,6 +282,7 @@ pub fn run() {
             updater::update_show,
             updater::update_pending,
             updater::update_fit,
+            updater::update_reveal,
             updater::update_copy_command,
             updater::update_install,
             settings::autostart_enabled,
