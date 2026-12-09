@@ -99,7 +99,7 @@ fn requests_left_on_the_draining_core_count_as_in_progress() {
         assert!(bar.busy);
         assert!(bar.tooltip.contains("3 个请求进行中"), "{}", bar.tooltip);
         let count = rows.iter().find_map(|r| match r {
-            Row::Section { title, right } if title == "进行中" => right.clone(),
+            Row::Section { title, right, .. } if title == "进行中" => right.clone(),
             _ => None,
         });
         assert_eq!(count.as_deref(), Some("3"));
@@ -809,7 +809,14 @@ fn notices_come_first_and_stop_at_three() {
         .collect();
     let rows = rows(&s);
     // 状态头、分隔线之后就是提醒
-    assert!(matches!(&rows[2], Row::Section { title, .. } if title == "提醒"));
+    assert!(matches!(
+        &rows[2],
+        Row::Section {
+            title,
+            right: Some(right),
+            action: Some(Action::ClearNotices),
+        } if title == "提醒" && right == "清除全部"
+    ));
     let shown = rows
         .iter()
         .filter(|r| matches!(r, Row::Notice { .. }))

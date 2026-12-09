@@ -626,6 +626,10 @@ fn refresh(mtm: MainThreadMarker, ui: &mut Ui, rows: &[Row]) {
 fn row_action(row: &Row) -> Option<&Action> {
     match row {
         Row::Today(d) => Some(&d.action),
+        Row::Section {
+            action: Some(action),
+            ..
+        } => Some(action),
         Row::Notice { action, .. } | Row::Quota { action, .. } | Row::Live { action, .. } => {
             Some(action)
         }

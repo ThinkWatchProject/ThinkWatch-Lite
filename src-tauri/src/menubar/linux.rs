@@ -267,6 +267,10 @@ fn actions(rows: &[Row]) -> Vec<&Action> {
     rows.iter()
         .flat_map(|row| match row {
             Row::Today(d) => vec![&d.action],
+            Row::Section {
+                action: Some(action),
+                ..
+            } => vec![action],
             Row::Notice { action, .. } | Row::Quota { action, .. } | Row::Live { action, .. } => {
                 vec![action]
             }
@@ -304,12 +308,16 @@ fn build(rows: &[Row]) -> Vec<ksni::MenuItem<LinuxTray>> {
                     menu.push(item(warn.clone(), None));
                 }
             }
-            Row::Section { title, right } => menu.push(item(
+            Row::Section {
+                title,
+                right,
+                action,
+            } => menu.push(item(
                 match right {
                     Some(r) => format!("{title}  {r}"),
                     None => title.clone(),
                 },
-                None,
+                action.clone(),
             )),
             Row::Notice { title, action, .. } => {
                 menu.push(item(title.clone(), Some(action.clone())));

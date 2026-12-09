@@ -141,12 +141,26 @@ fn build(app: &tauri::AppHandle, rows: &[Row]) -> tauri::Result<Menu<tauri::Wry>
                     items.push(Box::new(MenuItem::new(app, warn, false, None::<&str>)?));
                 }
             }
-            Row::Section { title, right } => {
+            Row::Section {
+                title,
+                right,
+                action,
+            } => {
                 let text = match right {
                     Some(r) => format!("{title}  {r}"),
                     None => title.clone(),
                 };
-                items.push(Box::new(MenuItem::new(app, text, false, None::<&str>)?));
+                let item_id = action
+                    .as_ref()
+                    .map(&mut id)
+                    .unwrap_or_else(|| title.clone());
+                items.push(Box::new(MenuItem::with_id(
+                    app,
+                    item_id,
+                    text,
+                    action.is_some(),
+                    None::<&str>,
+                )?));
             }
             Row::Notice { title, action, .. } => {
                 items.push(Box::new(MenuItem::with_id(
