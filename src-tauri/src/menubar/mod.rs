@@ -621,6 +621,11 @@ fn handle(app: &tauri::AppHandle, action: Action) {
         Action::OpenNotice(key) => notices::open_from_notification(&app, &key),
         // 窗口可能是为这一下新建的，事件会错过：和落页一样存下来，界面挂上之后自己取
         Action::AllNotices => notices::open_view(&app, "notices".to_string()),
+        Action::ClearNotices => {
+            if let Some(notices) = app.try_state::<Arc<notices::Notices>>() {
+                notices.clear_all();
+            }
+        }
         Action::InstallUpdate => crate::updater::show_pending_update(&app),
         // 切到远程要先试连、再确认（确认框里要说哪些客户端还指着本机）：交给主界面
         // 走和侧栏同一条路。切回本机不用确认，直接切

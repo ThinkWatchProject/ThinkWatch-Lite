@@ -34,8 +34,7 @@ const COPIED_MS = 2_000;
  * · Homebrew 装的：给出那条命令和复制按钮。更新交给 brew。
  * · 开发构建：只说明不自动更新。
  *
- * **没有任何按钮默认获得焦点。**这个窗口是在用户做别的事时冒出来的；
- * 他在终端里按下的回车，不该变成一次「下载并安装」。
+ * **没有任何按钮默认获得焦点。**窗口激活时，回车不能直接触发「下载并安装」。
  *
  * **不做展开、收起的动画**（换一步只淡入）：窗口的高度跟着内容走（`update_fit`），
  * 内容一边展开、窗口一边一格格地改尺寸，比直接换过去难看。
@@ -89,7 +88,6 @@ export default function UpdateWindow() {
   useEffect(() => {
     const el = body.current;
     if (!offer || !el) return;
-    const w = getCurrentWindow();
     const fit = () => {
       const height = Math.ceil(el.getBoundingClientRect().height);
       void invoke("update_fit", { height }).then(async () => {
@@ -97,8 +95,7 @@ export default function UpdateWindow() {
         shown.current = true;
         // 先把焦点落在窗口正文。WebKit 激活窗口时就不会选中更新说明或按钮。
         el.focus({ preventScroll: true });
-        await w.show();
-        await w.setFocus();
+        await invoke("update_reveal");
       });
     };
     fit();

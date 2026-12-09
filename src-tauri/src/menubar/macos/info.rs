@@ -444,12 +444,35 @@ pub(super) fn draw_row(row: &Row, b: NSRect, hl: bool) {
             reason,
         } => draw_status(state, *tone, server.as_deref(), reason.as_deref(), w, &ink),
         Row::Today(d) => draw_today(d, w, &ink),
-        Row::Section { title, right } => {
+        Row::Section {
+            title,
+            right,
+            action,
+        } => {
             let font = sys(11.0, weight(Weight::Semibold));
             attributed(title, &font, &ink.secondary).drawAtPoint(NSPoint::new(PAD, 4.0));
             if let Some(r) = right {
                 let a = attributed(r, &font, &ink.secondary);
-                a.drawAtPoint(NSPoint::new(w - PAD - a.size().width, 4.0));
+                let button_w = a.size().width + if action.is_some() { 16.0 } else { 0.0 };
+                let x = w - PAD - button_w;
+                if action.is_some() {
+                    let bg = if hl {
+                        NSColor::colorWithWhite_alpha(1.0, 0.16)
+                    } else {
+                        NSColor::separatorColor().colorWithAlphaComponent(0.45)
+                    };
+                    bg.setFill();
+                    NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
+                        rect(x, 1.5, button_w, 18.0),
+                        9.0,
+                        9.0,
+                    )
+                    .fill();
+                }
+                a.drawAtPoint(NSPoint::new(
+                    x + if action.is_some() { 8.0 } else { 0.0 },
+                    4.0,
+                ));
             }
         }
         Row::Notice {
@@ -913,6 +936,7 @@ mod tests {
         let section = Row::Section {
             title: "提醒".into(),
             right: None,
+            action: None,
         };
         assert_eq!(row_width(&section), MENU_WIDTH);
     }

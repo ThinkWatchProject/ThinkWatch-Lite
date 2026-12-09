@@ -218,7 +218,7 @@ pub(crate) const UPDATE_WIDTH: f64 = 480.0;
 /// 否则会先闪一下白窗，再跳一下尺寸。
 pub(crate) fn show_update_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window(UPDATE_WINDOW) {
-        return crate::window::reveal(app, &w);
+        return reveal_update_window(app, &w);
     }
     let b = WebviewWindowBuilder::new(app, UPDATE_WINDOW, WebviewUrl::default())
         .title(tr!(
@@ -255,6 +255,46 @@ pub(crate) fn show_update_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 #[tauri::command]
 pub fn update_fit(window: tauri::Window, height: f64) -> tauri::Result<()> {
     crate::window::fit(&window, UPDATE_WIDTH, height)
+}
+
+/// 更新窗口量完内容后才第一次呈现。
+#[tauri::command]
+pub fn update_reveal(window: tauri::WebviewWindow) -> tauri::Result<()> {
+    if window.label() == UPDATE_WINDOW {
+        reveal_update_window(window.app_handle(), &window)?;
+    }
+    Ok(())
+}
+
+fn reveal_update_window(
+    app: &tauri::AppHandle,
+    window: &tauri::WebviewWindow,
+) -> tauri::Result<()> {
+    #[cfg(target_os = "macos")]
+    {
+        let window = window.clone();
+        app.run_on_main_thread(move || {
+            use objc2::MainThreadMarker;
+            use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSWindow};
+
+            let Ok(ptr) = window.ns_window() else { return };
+            let mtm = MainThreadMarker::new().expect("Tauri runs this on the main thread");
+            let app = NSApplication::sharedApplication(mtm);
+            // SAFETY: Tauri returns this window's NSWindow and we are on the main thread.
+            let window = unsafe { &*ptr.cast::<NSWindow>() };
+            // 只在菜单栏时是 Accessory。先在主线程切换应用状态，再激活并排列窗口。
+            let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+            window.makeKeyAndOrderFront(None);
+            // macOS 可能延迟或拒绝激活应用，仍把用户点开的更新窗口排到前面。
+            if !app.isActive() {
+                window.orderFrontRegardless();
+            }
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    crate::window::reveal(app, window)
 }
 
 /// 新版本那条提醒的种类。键是 `update:<版本号>`，一个版本一条：查到更新的一版是新的

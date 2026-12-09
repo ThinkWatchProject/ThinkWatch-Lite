@@ -290,6 +290,8 @@ pub enum Action {
     /// 落到能处理这条提醒的那一页，并标为已读
     OpenNotice(String),
     AllNotices,
+    /// 清空全部提醒，不打开主窗口。
+    ClearNotices,
     Settings,
     CopyAddress,
     CopyKey,
@@ -623,6 +625,7 @@ pub enum Row {
     Section {
         title: String,
         right: Option<String>,
+        action: Option<Action>,
     },
     Notice {
         level: Level,
@@ -656,7 +659,7 @@ impl Row {
             Row::Status { reason, .. } => format!("status:{}", reason.as_deref().unwrap_or("")),
             Row::Today(d) => format!("today:{}", d.warn.as_deref().unwrap_or("")),
             Row::Separator => "sep".into(),
-            Row::Section { title, .. } => format!("section:{title}"),
+            Row::Section { title, action, .. } => format!("section:{title}:{}", action.is_some()),
             Row::Notice { action, .. } => format!("notice:{action:?}"),
             // 带小字的窗口高一截：带不带小字也是样子的一部分
             Row::Quota {
@@ -998,17 +1001,29 @@ fn rows(s: &Snapshot) -> Vec<Row> {
     }
 
     if s.notices_on && !s.notices.is_empty() {
-        out.push(section(
-            tr!(
+        out.push(Row::Section {
+            title: tr!(
                 "提醒",
                 "Notices",
                 "通知";
                 "提醒",
                 "알림",
                 "Avisos",
+            )
+            .into(),
+            right: Some(
+                tr!(
+                    "清除全部",
+                    "Clear All",
+                    "すべてクリア";
+                    "全部清除",
+                    "모두 지우기",
+                    "Limpiar todo",
+                )
+                .into(),
             ),
-            None,
-        ));
+            action: Some(Action::ClearNotices),
+        });
         for n in s.notices.iter().take(MAX_NOTICES) {
             out.push(Row::Notice {
                 level: n.level,
@@ -1405,6 +1420,7 @@ fn section(title: &str, right: Option<String>) -> Row {
     Row::Section {
         title: title.to_string(),
         right,
+        action: None,
     }
 }
 
