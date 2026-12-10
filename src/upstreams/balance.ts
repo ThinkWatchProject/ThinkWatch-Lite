@@ -35,6 +35,7 @@ const SOURCES: Record<BalanceSource, string> = {
   sub2api: "Sub2API",
   newapi: "New API",
   thinkwatch: "ThinkWatch",
+  custom: "Custom",
 };
 
 /** 认不出来的来源原样写：core 多了一种，写出那个词比写「未知」好 */
