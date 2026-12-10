@@ -507,12 +507,12 @@ export type BalanceScope = "key" | "user";
 /**
  * 一家上游的 `balance:` 写的是什么。
  */
-export type BalanceSetting = "auto" | "off" | "openrouter" | "deepseek" | "moonshot" | "sub2api" | "newapi" | "thinkwatch";
+export type BalanceSetting = "auto" | "off" | "openrouter" | "deepseek" | "moonshot" | "sub2api" | "newapi" | "thinkwatch" | "custom";
 
 /**
  * 上游的余额从哪个接口读。每一种都用这家上游自己的密钥、走它自己的出站设置。
  */
-export type BalanceSource = "openrouter" | "deepseek" | "moonshot" | "sub2api" | "newapi" | "thinkwatch";
+export type BalanceSource = "openrouter" | "deepseek" | "moonshot" | "sub2api" | "newapi" | "thinkwatch" | "custom";
 
 /**
  * 一个时间窗口里的额度。
