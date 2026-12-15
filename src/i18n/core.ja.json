@@ -16,6 +16,7 @@
     }
   },
   "messages": {
+    "config.bad_custom_balance": "アップストリーム「{upstream}」のカスタム残高照会の設定が無効です。{detail}",
     "l1.timeout": "{seconds} 秒以内に完了しませんでした。",
     "l1.unreachable": "プロキシに接続できません。",
     "gw.internal": "ゲートウェイ内部のエラーにより、リクエストが中断されました。",

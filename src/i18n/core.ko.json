@@ -21,6 +21,7 @@
     }
   },
   "messages": {
+    "config.bad_custom_balance": "업스트림 ‘{upstream}’의 사용자 지정 잔액 조회 설정이 올바르지 않습니다. {detail}",
     "gw.internal": "게이트웨이 내부 오류로 요청이 중단되었습니다.",
     "gw.internal_panic": "게이트웨이 내부 오류로 요청이 중단되었습니다: {detail}",
     "gw.auth.no_key": "요청에 게이트웨이 키가 없습니다. config.yaml의 clients에 있는 키를 클라이언트에 설정하세요.",
