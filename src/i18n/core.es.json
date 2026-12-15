@@ -21,6 +21,7 @@
     }
   },
   "messages": {
+    "config.bad_custom_balance": "La configuración de consulta de saldo personalizada del proveedor «{upstream}» no es válida. {detail}",
     "gw.internal": "Un error interno de la puerta de enlace interrumpió la solicitud.",
     "gw.internal_panic": "Un error interno de la puerta de enlace interrumpió la solicitud: {detail}",
     "gw.auth.no_key": "Falta la clave de la puerta de enlace en la solicitud. Configura en el cliente una clave de clients en config.yaml.",

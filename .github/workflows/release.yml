@@ -93,8 +93,7 @@ jobs:
     if: ${{ !startsWith(github.ref_name, 'rehearse/windows/') }}
     # 只发 Apple Silicon。**不是「暂时」** —— 覆盖不到的那部分机器
     # 拿到的是一个能下载但打不开的文件，那比没有更糟。
-    # Use the supported macOS 15 ARM64 pool while macOS 26 is capacity constrained.
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
