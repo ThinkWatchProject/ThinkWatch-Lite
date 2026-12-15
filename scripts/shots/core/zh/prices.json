@@ -12,7 +12,7 @@
         "output": 10.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -28,7 +28,7 @@
         "output": 25.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -44,7 +44,7 @@
         "output": 5.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -60,7 +60,7 @@
         "output": 30.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -76,7 +76,7 @@
         "output": 15.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -92,7 +92,7 @@
         "output": 4.5
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -108,7 +108,7 @@
         "output": 14.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -126,7 +126,7 @@
         "output_above_200k": 15.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -142,7 +142,7 @@
         "output": 2.5
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -158,7 +158,7 @@
         "output": 0.4
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -176,7 +176,7 @@
         "output_above_200k": 18.0
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -192,7 +192,7 @@
         "output": 0.42
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },
@@ -208,7 +208,7 @@
         "output": 0.42
       },
       "source": {
-        "date": "2026-09-09",
+        "date": "2026-12-09",
         "kind": "default"
       }
     },

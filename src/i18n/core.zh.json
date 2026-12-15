@@ -648,6 +648,7 @@
     "config.default_key_disabled": "默认网关密钥「{key}」已停用。所有未单独接入网关的客户端都使用它，停用会使这些客户端全部无法使用。",
     "config.duplicate_client_key": "网关密钥「{key}」和「{other}」都标记为客户端 {client} 专用，一个客户端只能有一把。",
     "config.bad_base_url": "上游「{upstream}」的接口地址既不是 http 也不是 https：{url}",
+    "config.bad_custom_balance": "上游「{upstream}」的自定义余额查询配置无效。{detail}",
     "config.empty_key": "网关密钥「{key}」的值为空。",
     "config.base_url_backslash": "上游「{upstream}」的接口地址含有反斜杠：{url}。地址中请只使用正斜杠。",
     "config.base_url_userinfo": "上游「{upstream}」的接口地址在主机前带有用户名或密码。凭据请改写在 key 或 headers 中。",

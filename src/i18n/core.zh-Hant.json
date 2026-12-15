@@ -585,6 +585,7 @@
     "config.default_key_disabled": "預設閘道器金鑰「{key}」已停用。所有未單獨接入閘道器的用戶端都使用它，停用會使這些用戶端全部無法使用。",
     "config.duplicate_client_key": "閘道器金鑰「{key}」和「{other}」都標記為用戶端 {client} 專用，一個用戶端只能有一把。",
     "config.bad_base_url": "上游「{upstream}」的介面地址既不是 http 也不是 https：{url}",
+    "config.bad_custom_balance": "上游「{upstream}」的自訂餘額查詢設定無效。{detail}",
     "config.empty_key": "閘道器金鑰「{key}」的值為空。",
     "config.base_url_backslash": "上游「{upstream}」的介面地址含有反斜槓：{url}。地址中請只使用正斜槓。",
     "config.base_url_userinfo": "上游「{upstream}」的介面地址在主機前帶有使用者名稱或密碼。憑據請改寫在 key 或 headers 中。",

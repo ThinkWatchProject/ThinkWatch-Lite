@@ -143,6 +143,7 @@
       ]
     }
   ],
+  "provider_request_extras": true,
   "providers": [
     {
       "auth_header": "x-api-key",
