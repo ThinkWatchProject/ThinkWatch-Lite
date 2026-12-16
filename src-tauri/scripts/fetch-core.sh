@@ -4,7 +4,7 @@
 #
 # **不从隔壁仓库的 target 目录复制。**那样「发出去的包里装的是哪一版」
 # 取决于那台机器当时的状态 —— 而这正是要消掉的不确定性。这里取的是
-# core 的 Release 产物，并核对 sha256。
+# core 的 Release 产物，并核对 sha256。CI 也可提前取同一 tag 的已校验构建。
 #
 # **版本不在这个脚本里写死。**它从 `Cargo.lock` 解析 `tw-api` 实际
 # 锁到的那个 tag —— 桌面版编译进去的是那一版的协议镜像，包里装的就
@@ -61,7 +61,7 @@ case "$ASSET" in
 esac
 
 TAG=$(
-  cargo metadata --format-version 1 --manifest-path Cargo.toml 2>/dev/null \
+  cargo metadata --locked --format-version 1 --manifest-path Cargo.toml 2>/dev/null \
     | "$PY" -c '
 import json, re, sys
 meta = json.load(sys.stdin)
@@ -105,7 +105,12 @@ fi
 
 # 校验和先下（几十字节）。已经有一份对得上的就不再拉那十四兆 —— 本地
 # 反复构建和 CI 每一轮都会走到这儿。
-"$PY" ../scripts/github_download.py "$REPO" "$TAG" "$ASSET.sha256" "$TMP/sum"
+if [ "${TW_CORE_ALLOW_PENDING:-0}" = 1 ]; then
+  "$PY" ../scripts/core_artifact.py stage "$ASSET" "$TMP"
+fi
+if [ ! -f "$TMP/sum" ]; then
+  "$PY" ../scripts/github_download.py "$REPO" "$TAG" "$ASSET.sha256" "$TMP/sum"
+fi
 WANT_SUM=$(awk '{print $1}' "$TMP/sum")
 if [ -f "$OUT" ] && [ "$($SHA256 "$OUT" | awk '{print $1}')" = "$WANT_SUM" ]; then
   echo "已经是 ${TAG} 那一份，跳过下载"
@@ -113,7 +118,9 @@ if [ -f "$OUT" ] && [ "$($SHA256 "$OUT" | awk '{print $1}')" = "$WANT_SUM" ]; th
 fi
 
 echo "取 twcore ${TAG}"
-"$PY" ../scripts/github_download.py "$REPO" "$TAG" "$ASSET" "$TMP/twcore"
+if [ ! -f "$TMP/twcore" ]; then
+  "$PY" ../scripts/github_download.py "$REPO" "$TAG" "$ASSET" "$TMP/twcore"
+fi
 
 # 校验和里记的是发布时那个文件名，换个名字就对不上 —— 在临时目录里
 # 按原名核对，核完再改名放过去。
@@ -137,7 +144,7 @@ if command -v file >/dev/null 2>&1; then
     *-aarch64-unknown-linux-gnu) EXPECT="ELF 64-bit.*aarch64" ;;
     *)                          EXPECT="" ;;
   esac
-  if [ -n "$EXPECT" ] && ! file "$TMP/twcore" | grep -Eqi "$EXPECT"; then
+  if [ -n "$EXPECT" ] && ! grep -Eqi "$EXPECT" <<< "$(file "$TMP/twcore")"; then
     echo "下回来的不是 ${EXPECT} 的二进制：$(file "$TMP/twcore")" >&2
     exit 1
   fi
