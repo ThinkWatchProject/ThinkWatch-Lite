@@ -169,7 +169,30 @@ shipped beside it always come from one core commit. To move to a newer
 core: change the `tag` in `src-tauri/Cargo.toml`, `cargo update -p
 tw-api`, rebuild.
 
-Every build needs that file, including `pnpm tauri dev`, `cargo clippy`
+For a coordinated release, open the Lite release PR as soon as the Core
+tag is pushed. CI and packaging can use each platform's build as soon as
+it is uploaded by the official Core tag workflow. Local builds use published
+releases by default. To try the early path locally with an authenticated
+GitHub CLI, run `TW_CORE_ALLOW_PENDING=1 bash src-tauri/scripts/fetch-core.sh`.
+
+The early path checks the tag against the commit in `Cargo.lock`, the
+workflow and its trigger, the artifact archive digest and the binary's
+SHA-256. When Actions downloads are unavailable, it waits for the published
+asset. Before publishing Lite, the workflow checks all five recorded Core
+input hashes against the stable release. A different hash requires rebuilding
+the affected package. Waiting is limited to 40 minutes per step.
+
+The default branch warms release dependencies for all five native targets.
+Tags and PRs read the caches. Cache misses fall back to a cold build.
+The workflow uses Cargo's release profile and Tauri's custom protocol
+feature for the release cache. CI uses its own debug profiles.
+
+While waiting for Core, CI and packaging compile the locked dependencies once
+in a temporary workspace. Its package and library have distinct names so
+Cargo still runs the real app's build script against the verified binary.
+A ready Core skips this step. Local builds keep the normal download path.
+
+Every application build needs that file, including `pnpm tauri dev`, `cargo clippy`
 and `cargo test`, because Tauri checks at compile time that the
 resources `tauri.conf.json` declares exist. In a fresh checkout, run
 `bash src-tauri/scripts/fetch-core.sh` once before the first build.
