@@ -164,11 +164,14 @@ jobs:
       # 编译前 `beforeBuildCommand` 会把 twcore 取回来并核对校验和。
       - name: Build
         env:
+          TW_CORE_ALLOW_PENDING: "1"
           GH_TOKEN: ${{ github.token }}
           # 覆盖 tauri.conf.json 里的 `-`。配置里留着临时签名，是为了没有这张
           # 证书的机器上本地构建照样能打出一个能跑的包
           APPLE_SIGNING_IDENTITY: ${{ env.SIGNING_IDENTITY }}
         run: pnpm tauri build --target aarch64-apple-darwin
+      - name: Record the verified Core input
+        run: python3 scripts/core_artifact.py record aarch64-apple-darwin
 
       # **拆开看一眼再发。**一个缺了网关的 .app 从文件大小上看不出
       # 任何问题 —— 它照样启动，照样出界面，然后停在连接页上。那个 bug
@@ -263,6 +266,7 @@ jobs:
         with:
           name: macos-arm64
           path: |
+            dist/twcore-*.input
             dist/ThinkWatch-Lite-*-darwin-arm64.dmg
             dist/ThinkWatch-Lite-*-darwin-arm64.dmg.sha256
             dist/ThinkWatch-Lite-*-darwin-arm64.dmg.sig
@@ -341,9 +345,12 @@ jobs:
       # 同一个 exe，旁边有卸载程序，照样是安装版
       - name: Build
         env:
+          TW_CORE_ALLOW_PENDING: "1"
           GH_TOKEN: ${{ github.token }}
           TW_OFFICIAL_BUILD: "1"
         run: pnpm tauri build --target ${{ matrix.target }}
+      - name: Record the verified Core input
+        run: python3 scripts/core_artifact.py record ${{ matrix.target }}
 
       # **拆开看一眼再发。**和 macOS 那边同一个理由：一个缺了网关、或者
       # 网关是别的架构的包，从文件大小上看不出任何问题。
@@ -503,6 +510,7 @@ jobs:
         with:
           name: windows-${{ matrix.arch }}
           path: |
+            dist/twcore-*.input
             dist/ThinkWatch-Lite-*-setup.exe
             dist/ThinkWatch-Lite-*-setup.exe.sha256
             dist/ThinkWatch-Lite-*-setup.exe.sig
@@ -642,9 +650,12 @@ jobs:
         # 的排除名单去掉了 libwayland-client，但同一套库里的 egl、cursor、server
         # 还会进包；新旧混用的风险和白屏是同一类，交给用户系统上的那一套
         env:
+          TW_CORE_ALLOW_PENDING: "1"
           GH_TOKEN: ${{ github.token }}
           LINUXDEPLOY_EXCLUDED_LIBRARIES: "libwayland-*"
         run: pnpm tauri build --verbose --target ${{ matrix.target }}
+      - name: Record the verified Core input
+        run: python3 scripts/core_artifact.py record ${{ matrix.target }}
 
       # 发出去的名字**不带空格**，理由和 Windows 那边一样。
       - name: Name the package
@@ -722,6 +733,7 @@ jobs:
         with:
           name: linux-${{ matrix.arch }}
           path: |
+            dist/twcore-*.input
             dist/ThinkWatch-Lite-*.AppImage
             dist/ThinkWatch-Lite-*.AppImage.sha256
             dist/ThinkWatch-Lite-*.AppImage.sig
@@ -826,6 +838,13 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+
+      # 各平台可先使用 Core 标签流水线的产物。必须等正式版公开，
+      # 并按 Cargo.lock 中的提交和实际打包输入逐一对照，才允许发布 Lite。
+      - name: Match all Core inputs against the stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/core_artifact.py verify
 
       # 清单等所有平台都到齐了才写 —— 少一个它就不写，见 manifest.py。
       - name: One manifest for every platform

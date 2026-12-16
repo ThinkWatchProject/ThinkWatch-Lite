@@ -169,6 +169,19 @@ shipped beside it always come from one core commit. To move to a newer
 core: change the `tag` in `src-tauri/Cargo.toml`, `cargo update -p
 tw-api`, rebuild.
 
+For a coordinated release, open the Lite release PR as soon as the Core
+tag is pushed. CI and packaging can use each platform's build as soon as
+it is uploaded by the official Core tag workflow. Local builds use published
+releases by default. To try the early path locally with an authenticated
+GitHub CLI, run `TW_CORE_ALLOW_PENDING=1 bash src-tauri/scripts/fetch-core.sh`.
+
+The early path checks the tag against the commit in `Cargo.lock`, the
+workflow and its trigger, the artifact archive digest and the binary's
+SHA-256. When Actions downloads are unavailable, it waits for the published
+asset. Before publishing Lite, the workflow checks all five recorded Core
+input hashes against the stable release. A different hash requires rebuilding
+the affected package. Waiting is limited to 40 minutes per step.
+
 Every build needs that file, including `pnpm tauri dev`, `cargo clippy`
 and `cargo test`, because Tauri checks at compile time that the
 resources `tauri.conf.json` declares exist. In a fresh checkout, run
