@@ -150,6 +150,7 @@ jobs:
       - name: Fetch the core binary the bundle declares
         env:
           TW_CORE_ALLOW_PENDING: "1"
+          TW_CORE_PREBUILD: ci
           GH_TOKEN: ${{ github.token }}
         run: bash src-tauri/scripts/fetch-core.sh
       # Warnings are errors. Relaxing this on CI is the same as removing
@@ -202,6 +203,7 @@ jobs:
       - name: Fetch the core binary the bundle declares
         env:
           TW_CORE_ALLOW_PENDING: "1"
+          TW_CORE_PREBUILD: ci
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: bash src-tauri/scripts/fetch-core.sh
@@ -311,6 +313,7 @@ jobs:
       - name: Fetch the core binary the bundle declares
         env:
           TW_CORE_ALLOW_PENDING: "1"
+          TW_CORE_PREBUILD: ci
           GH_TOKEN: ${{ github.token }}
         run: bash src-tauri/scripts/fetch-core.sh
 

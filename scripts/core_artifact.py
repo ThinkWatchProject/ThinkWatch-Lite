@@ -7,11 +7,14 @@ job independently compares every build input with the public Release.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import time
 import zipfile
+
+from precompile import compile_dependencies
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "ThinkWatchProject/ThinkWatch-Core"
@@ -141,7 +144,7 @@ def verify(tag, directory):
     return True
 
 
-def wait_for(action, seconds=2400):
+def wait_for(action, seconds=2400, on_wait=None):
     deadline = time.monotonic() + seconds
     while True:
         try:
@@ -151,7 +154,18 @@ def wait_for(action, seconds=2400):
             print(f"Core download unavailable ({type(exc).__name__}), checking again", flush=True)
         if time.monotonic() >= deadline:
             raise TimeoutError("Core release did not become available before the deadline")
-        time.sleep(40)
+        if on_wait is not None:
+            # Spend the first wait compiling dependencies, then recheck the
+            # tag and the actual artifact. Never let warmup count as success.
+            try:
+                on_wait(deadline)
+            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+                print(f"Precompile unavailable ({type(exc).__name__}), continuing cold", flush=True)
+            on_wait = None
+            if time.monotonic() >= deadline:
+                raise TimeoutError("Core release did not become available before the deadline")
+            continue
+        time.sleep(min(40, max(0, deadline - time.monotonic())))
 
 
 def main():
@@ -173,7 +187,12 @@ def main():
             return stage(tag, sha, args.asset, args.temp)
         return verify(tag, ROOT / "dist")
 
-    wait_for(ready)
+    mode = os.environ.get("TW_CORE_PREBUILD")
+    if args.command == "stage" and mode:
+        target = next(t for t, asset in ASSETS.items() if asset == args.asset)
+        wait_for(ready, on_wait=lambda deadline: compile_dependencies(mode, target, deadline))
+    else:
+        wait_for(ready)
 
 
 if __name__ == "__main__":

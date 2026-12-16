@@ -120,17 +120,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/release-cache
         with:
-          targets: aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          # **tag 上只读不存。**tag 上的运行读得到的缓存只有这个 tag 自己的和默认
-          # 分支（main）的；挂在 tag 名下的缓存下一个 tag 读不到，白占仓库 10 GB 的
-          # 缓存额度（v2026.10.7 一次占了 3.3 GB），还把 dev 上 CI 天天在用的挤掉。
-          # 演练分支照存：同一个演练分支常要连推几轮，后面几轮用得上
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          target: aarch64-apple-darwin
 
       - run: pnpm install --frozen-lockfile
 
@@ -166,6 +158,7 @@ jobs:
       - name: Build
         env:
           TW_CORE_ALLOW_PENDING: "1"
+          TW_CORE_PREBUILD: release
           GH_TOKEN: ${{ github.token }}
           # 覆盖 tauri.conf.json 里的 `-`。配置里留着临时签名，是为了没有这张
           # 证书的机器上本地构建照样能打出一个能跑的包
@@ -312,15 +305,9 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/release-cache
         with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
-          # 见 macOS 那一档
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          target: ${{ matrix.target }}
 
       - name: The tag is the version in the tree
         run: |
@@ -347,6 +334,7 @@ jobs:
       - name: Build
         env:
           TW_CORE_ALLOW_PENDING: "1"
+          TW_CORE_PREBUILD: release
           GH_TOKEN: ${{ github.token }}
           TW_OFFICIAL_BUILD: "1"
         run: pnpm tauri build --target ${{ matrix.target }}
@@ -604,33 +592,14 @@ jobs:
           fi
           echo "VERSION=$GOT" >> "$GITHUB_ENV"
 
-      # Tauri 在 Linux 上的构建依赖（https://v2.tauri.app/start/prerequisites/）。
-      # 托盘走 ayatana 那一套：打包器看到它才会把那个库放进 AppImage。
-      # 不装 `xdg-utils`：Tauri 2.12 起打包器不再把 `xdg-mime` 放进 AppImage，
-      # 应用注册 `thinkwatch://` 时用的是用户系统上的那一份
-      - name: System libraries
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential file libwebkit2gtk-4.1-dev libgtk-3-dev \
-            libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev \
-            desktop-file-utils
-
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/release-cache
         with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: ${{ matrix.target }}
-          # 见 macOS 那一档
-          save-if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          target: ${{ matrix.target }}
 
       - run: pnpm install --frozen-lockfile
 
@@ -652,6 +621,7 @@ jobs:
         # 还会进包；新旧混用的风险和白屏是同一类，交给用户系统上的那一套
         env:
           TW_CORE_ALLOW_PENDING: "1"
+          TW_CORE_PREBUILD: release
           GH_TOKEN: ${{ github.token }}
           LINUXDEPLOY_EXCLUDED_LIBRARIES: "libwayland-*"
         run: pnpm tauri build --verbose --target ${{ matrix.target }}

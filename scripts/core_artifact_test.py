@@ -1,13 +1,17 @@
 """The early build path must never promote an unverified Core to the updater."""
 
 import hashlib
+import os
+import subprocess
+import sys
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, Mock, patch
 import zipfile
 
 import core_artifact as core
+import precompile
 
 
 TAG = "v1.2.3"
@@ -116,6 +120,53 @@ class CoreArtifactTests(unittest.TestCase):
             core.wait_for(lambda: core.stage(TAG, SHA, ASSET, self.directory))
             sleep.assert_called_once()
             self.assertEqual(list(self.directory.iterdir()), [])
+
+    def test_precompile_runs_once_only_while_waiting_and_rechecks_the_pin(self):
+        argv = ["core_artifact.py", "stage", ASSET, str(self.directory)]
+        with patch.dict(os.environ, TW_CORE_PREBUILD="release"), patch.object(sys, "argv", argv), \
+                patch.object(core, "check_tag") as check, patch.object(core.time, "sleep"), \
+                patch.object(core, "stage", side_effect=[False, core.Unavailable(), True]), \
+                patch.object(core, "compile_dependencies") as compile_deps:
+            core.main()
+            compile_deps.assert_called_once_with("release", "x86_64-pc-windows-msvc", ANY)
+            self.assertEqual(check.call_count, 3)
+
+    def test_no_precompile_on_fast_path_or_bad_artifact(self):
+        warm = Mock()
+        core.wait_for(lambda: True, on_wait=warm)
+        with self.assertRaises(ValueError):
+            core.wait_for(Mock(side_effect=ValueError("bad digest")), on_wait=warm)
+        warm.assert_not_called()
+
+    def test_failed_precompile_cannot_replace_a_verified_download(self):
+        warm = Mock(side_effect=subprocess.CalledProcessError(1, "cargo"))
+        with self.assertRaises(ValueError):
+            core.wait_for(Mock(side_effect=[False, ValueError("bad digest")]), on_wait=warm)
+        warm.assert_called_once()
+
+    def test_warm_workspace_keeps_dependency_pins_and_isolates_build_script(self):
+        precompile.workspace(self.directory)
+        for filename in ["Cargo.toml", "Cargo.lock"]:
+            original = (precompile.TAURI / filename).read_text(encoding="utf-8")
+            scratch = (self.directory / filename).read_text(encoding="utf-8")
+            self.assertNotIn('name = "thinkwatch-lite"', scratch)
+            self.assertNotIn('name = "thinkwatch_lite_lib"', scratch)
+            self.assertEqual(scratch.replace(precompile.PACKAGE, "thinkwatch-lite")
+                             .replace("tw_precompile_lib", "thinkwatch_lite_lib"), original)
+        self.assertFalse((self.directory / "resources").exists())
+
+    def test_profiles_match_the_following_cargo_commands(self):
+        for mode, commands in [("release", ["build"]), ("ci", ["check", "test"])]:
+            with self.subTest(mode=mode), patch.object(subprocess, "run") as run, \
+                    patch.dict(os.environ, GH_TOKEN="unused"):
+                precompile.compile_dependencies(mode, "aarch64-apple-darwin")
+                self.assertEqual([c.args[0][1] for c in run.call_args_list], commands)
+                for call in run.call_args_list:
+                    self.assertIn("--locked", call.args[0])
+                    self.assertEqual("--target" in call.args[0], mode == "release")
+                    self.assertEqual("tauri/custom-protocol" in call.args[0], mode == "release")
+                    self.assertNotIn("GH_TOKEN", call.kwargs["env"])
+                    self.assertFalse(Path(call.kwargs["cwd"]).exists())
 
     def test_timeout_is_bounded(self):
         self.assertRaises(TimeoutError, core.wait_for, lambda: False, 0)

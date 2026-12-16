@@ -182,7 +182,17 @@ asset. Before publishing Lite, the workflow checks all five recorded Core
 input hashes against the stable release. A different hash requires rebuilding
 the affected package. Waiting is limited to 40 minutes per step.
 
-Every build needs that file, including `pnpm tauri dev`, `cargo clippy`
+The default branch warms release dependencies for all five native targets.
+Tags and PRs read the caches. Cache misses fall back to a cold build.
+The workflow uses Cargo's release profile and Tauri's custom protocol
+feature for the release cache. CI uses its own debug profiles.
+
+While waiting for Core, CI and packaging compile the locked dependencies once
+in a temporary workspace. Its package and library have distinct names so
+Cargo still runs the real app's build script against the verified binary.
+A ready Core skips this step. Local builds keep the normal download path.
+
+Every application build needs that file, including `pnpm tauri dev`, `cargo clippy`
 and `cargo test`, because Tauri checks at compile time that the
 resources `tauri.conf.json` declares exist. In a fresh checkout, run
 `bash src-tauri/scripts/fetch-core.sh` once before the first build.
