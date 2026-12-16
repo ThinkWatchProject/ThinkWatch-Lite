@@ -2619,7 +2619,7 @@
         "on_by_default": true
       },
       {
-        "about": "Literal API keys, secrets, passphrases, signing memos, OTPs and authentication signatures in SDK/config fields or trading headers; Binance, OKX, Bybit, Coinbase, Kraken, KuCoin, Bitget, Gate, MEXC, Gemini, Bitfinex, HTX, BitMart, Phemex, Bitstamp, Polymarket and predict.fun; only the value is replaced",
+        "about": "Literal API keys, secrets, passphrases, signing memos, OTPs and authentication signatures in SDK fields, configuration and trading headers. Supports header pairs and name/value records. Covers Binance, OKX, Bybit, Coinbase, Kraken, KuCoin, Bitget, Gate, MEXC, Gemini, Bitfinex, HTX, BitMart, Phemex, Bitstamp, Polymarket and predict.fun. Only the value is replaced.",
         "action": "placeholder",
         "custom": false,
         "default_action": "placeholder",
@@ -2715,7 +2715,7 @@
         "on_by_default": true
       },
       {
-        "about": "64 hexadecimal characters with an optional `0x` prefix; covers EVM and TRON private keys as well as indistinguishable transaction hashes and digests",
+        "about": "64 hex characters with an optional 0x prefix, including raw EVM and TRON private keys, transaction hashes and unlabeled digests. Recognized engineering checksums without 0x are excluded.",
         "action": "placeholder",
         "custom": false,
         "default_action": "placeholder",
@@ -3132,7 +3132,7 @@
         "on_by_default": true
       },
       {
-        "about": "EVM hex addresses, checksummed Bitcoin/TRON/XRP/Stellar addresses, Bitcoin witness addresses and BIP32 / SLIP-0132 extended public keys; also 32-byte Base58 account shapes such as Solana, which lack a checksum",
+        "about": "EVM hex addresses, checksummed Bitcoin/TRON/XRP/Stellar addresses, Bitcoin witness addresses and BIP32 / SLIP-0132 extended public keys. Unchecksummed 32-byte Base58 account shapes such as Solana exclude recognized function names and test symbols.",
         "action": "placeholder",
         "custom": false,
         "default_action": "placeholder",
@@ -3290,7 +3290,7 @@
         "on_by_default": false
       },
       {
-        "about": "Hyphenated UUIDs and 32 hexadecimal characters, ignoring case and without version restrictions, including order and trace IDs; compact hashes of the same shape are also replaced",
+        "about": "Hyphenated UUIDs and compact 32-character hex values, including order and trace IDs. Recognized project, task and tool identifiers, local file paths and labeled MD5 checksums are excluded.",
         "action": "placeholder",
         "custom": false,
         "default_action": "placeholder",
