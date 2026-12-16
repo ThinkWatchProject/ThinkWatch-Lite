@@ -63,6 +63,7 @@ on:
     branches: ["rehearse/**"]
 
 permissions:
+  actions: read
   contents: write
 
 concurrency:
