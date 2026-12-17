@@ -92,7 +92,7 @@ use supervisor::Supervisor;
 use updater::{Updates, announce_update, update_loop};
 #[cfg(target_os = "macos")]
 use window::become_accessory;
-use window::{open_urls, show_main_window};
+use window::{open_urls, open_urls_from_event, show_main_window};
 
 pub struct AppState {
     /// 控制面客户端，**指着当前连接的那个 core**：本机的，或者远程的。切换连接时
@@ -581,7 +581,7 @@ pub fn run() {
                 let h = handle.clone();
                 handle.deep_link().on_open_url(move |event| {
                     let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
-                    open_urls(&h, &urls);
+                    open_urls_from_event(&h, urls);
                 });
                 // **被这个链接拉起来的那一次**：插件初始化时就把它发出去了，那时这里还
                 // 没在听，只剩 `get_current` 里存着的一份。点一条 toast 时应用没在跑，
