@@ -4,6 +4,33 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 use crate::{AppState, chatgpt, i18n, import_link, notices, supervisor::CoreState};
 
+/// 从 `on_open_url` 推迟一拍再分拣 `thinkwatch://` 链接。
+///
+/// macOS 上 `tauri-plugin-deep-link` 在 `RunEvent::Opened` 里同步 `emit("deep-link://new-url")`，
+/// 此时 Tauri 正持有非可重入的 `PluginStore` 互斥锁，`tao` 也持有事件循环回调锁（且未置
+/// `in_callback`）。`app.run_on_main_thread` 在当前已是主线程时会同步直调而非排队；主窗口
+/// 已销毁（只在菜单栏运行）或尚未创建时，`show_main_window` 调 `WebviewWindowBuilder::build`
+/// 会在 `prepare_pending_webview` 再次锁 `PluginStore`，主线程直接自死锁。
+///
+/// 经 GCD 主队列 `exec_async` 投递后，闭包必在当前回调返回、锁释放之后按 FIFO 顺序在主线程
+/// 执行，菜单栏展开时也能立即执行。Windows / Linux 由 `single-instance` 回调触发（不在
+/// `PluginStore::on_event` 内），且依赖先于 `single-instance` 自身 `show_main_window` 完成
+/// 入队，保持直接调用。
+pub(crate) fn open_urls_from_event(app: &tauri::AppHandle, urls: Vec<String>) {
+    if urls.is_empty() {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let app = app.clone();
+        dispatch2::DispatchQueue::main().exec_async(move || {
+            open_urls(&app, &urls);
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    open_urls(app, &urls);
+}
+
 /// 分拣一批 `thinkwatch://` 链接：导入链接单走一路（`import_link`，校验不过就丢掉、
 /// 不拉窗口），点开通知的落到那一条的页面，其余的交给授权回调
 pub(crate) fn open_urls(app: &tauri::AppHandle, urls: &[String]) {
