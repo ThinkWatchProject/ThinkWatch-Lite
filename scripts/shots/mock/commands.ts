@@ -12,7 +12,7 @@ import type { WebviewEndpoint } from "@/control";
 import type { Notice } from "@/Notices";
 import type { Adopted, ConnView, Tested } from "@/connection/api";
 import type { AppInfo, HotkeyView, LanguageView, MenubarStyle, NoticeMode, ThemeView, UiZoom } from "@/settings/api";
-import type { Offer, UpdateView } from "@/updateFlow";
+import type { Offer, ReleaseNotes, UpdateView } from "@/updateFlow";
 import type { UpstreamStats } from "@/upstreams/api";
 import type { ClientsResponse, ConfigWritten, CoreStatus, Dashboard, ImportLink, KeyUsage, McpTargetView, PlanView, ScanReport } from "@/types";
 import { CORE, CHATGPT_WINDOWS } from "./core";
@@ -74,6 +74,7 @@ interface Commands {
   autostart_enabled: [void, boolean];
   update_state: [void, UpdateView];
   update_pending: [void, Offer | null];
+  update_notes: [{ version: string }, ReleaseNotes];
   gateway_base: [void, string];
   // 这台机器上的客户端、MCP、扫描
   list_clients: [void, ClientsResponse];
@@ -173,6 +174,10 @@ const COMMANDS: Table = {
   autostart_enabled: () => autostart,
   update_state: updateView,
   update_pending: () => null,
+  update_notes: (a) => {
+    need("update_notes", a, "version");
+    return { zh: null, en: null };
+  },
   gateway_base: () => `http://${gatewayAddr()}`,
 
   list_clients: clientsResponse,

@@ -13,7 +13,7 @@ import { IconCopied, IconCopy } from "@/ui/icons";
 import { Markdown } from "@/traffic/Markdown";
 import { useLang, useText } from "@/i18n";
 import { commonText } from "@/i18n/common.i18n";
-import { canInstall, describeStep, releaseNotesFor, type Offer, type Step } from "./updateFlow";
+import { cacheNotes, cachedNotes, canInstall, describeStep, releaseNotesFor, type Offer, type ReleaseNotes, type Step } from "./updateFlow";
 import { updateText } from "./Update.i18n";
 import { errorText } from "@/i18n/core.i18n";
 
@@ -117,7 +117,6 @@ export default function UpdateWindow() {
 
   if (!offer) return null;
   const busy = step !== null && failed === null;
-  const notes = busy ? null : releaseNotesFor(offer.notes, lang);
 
   const install = async () => {
     setFailed(null);
@@ -228,25 +227,88 @@ export default function UpdateWindow() {
             <p className="tw-num tw-body text-muted-foreground">{t.current(offer.current)}</p>
           </div>
         </header>
-        {notes && (
-          <section className="flex min-w-0 flex-col gap-1.5">
-            <h2 id="update-notes-title" className="tw-label text-muted-foreground">
-              {t.whatsNew}
-            </h2>
-            <div
-              role="region"
-              aria-labelledby="update-notes-title"
-              tabIndex={0}
-              className="tw-body max-h-40 overflow-x-hidden overflow-y-auto overscroll-contain select-text focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <Markdown text={notes} className="wrap-anywhere [&_pre]:whitespace-pre-wrap" />
-            </div>
-          </section>
-        )}
+        <WhatsNew key={`${offer.version}:${lang}`} offer={offer} />
         {content}
         {actions && <div className="flex justify-end gap-2">{actions}</div>}
       </div>
     </div>
+  );
+}
+
+/** 按目标版本和语言重新挂载。旧请求即使晚到也不能覆盖新版本或写入缓存。 */
+function WhatsNew({ offer: { version, notes } }: { offer: Offer }) {
+  const lang = useLang();
+  const t = useText(updateText);
+  const common = useText(commonText);
+  const [saved, setSaved] = useState(() => cachedNotes(version));
+  const [failed, setFailed] = useState(false);
+  const [openFailed, setOpenFailed] = useState(false);
+  const text = releaseNotesFor(notes, lang) ?? (saved && releaseNotesFor(saved, lang));
+
+  useEffect(() => {
+    if (text || failed) return;
+    let cancelled = false;
+    async function load(retry: boolean) {
+      try {
+        const result = await invoke<ReleaseNotes>("update_notes", { version });
+        if (cancelled) return;
+        if (releaseNotesFor(result, lang)) {
+          cacheNotes(version, result);
+          setSaved(result);
+          return;
+        }
+      } catch {
+        // 短暂断网或发布文件尚未就绪，隔一秒自动重试一次。
+      }
+      if (cancelled) return;
+      if (retry) timer = window.setTimeout(() => void load(false), 1000);
+      else setFailed(true);
+    }
+    let timer = window.setTimeout(() => void load(true), 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [version, lang, text, failed]);
+
+  return (
+    <section className="flex min-w-0 flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="update-notes-title" className="tw-label text-muted-foreground">{t.whatsNew}</h2>
+        <Button
+          variant="link"
+          size="xs"
+          className="px-0"
+          onClick={() => void invoke("update_open_release", { version }).catch(() => setOpenFailed(true))}
+        >
+          {t.onGitHub}
+        </Button>
+      </div>
+      {openFailed && (
+        <p className="tw-label select-text wrap-anywhere">https://github.com/ThinkWatchProject/ThinkWatch-Lite/releases/tag/v{version}</p>
+      )}
+      {text ? (
+        <div
+          role="region"
+          aria-labelledby="update-notes-title"
+          tabIndex={0}
+          className="tw-body max-h-40 overflow-x-hidden overflow-y-auto overscroll-contain select-text focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <Markdown text={text} className="wrap-anywhere [&_pre]:whitespace-pre-wrap" />
+        </div>
+      ) : (
+        <div role="status" className="tw-body flex items-center gap-2 text-muted-foreground">
+          {failed ? (
+            <>
+              {t.notesFailed}
+              <Button size="xs" variant="outline" onClick={() => setFailed(false)}>{common.retry}</Button>
+            </>
+          ) : (
+            <><Spinner aria-hidden />{t.notesLoading}</>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

@@ -47,6 +47,30 @@ export function releaseNotesFor(notes: ReleaseNotes, lang: Lang): string | undef
   return (lang === "zh" || lang === "zh-Hant" ? notes.zh : notes.en)?.trim() || undefined;
 }
 
+// 只保留最近一次成功的说明。WebView 禁用存储时仍然可以在线读取。
+const NOTES_CACHE = "update.releaseNotes";
+
+export function cachedNotes(version: string): ReleaseNotes | undefined {
+  try {
+    const entry = JSON.parse(window.localStorage.getItem(NOTES_CACHE) ?? "null");
+    if (entry?.version !== version) return;
+    return {
+      zh: typeof entry.zh === "string" ? entry.zh : null,
+      en: typeof entry.en === "string" ? entry.en : null,
+    };
+  } catch {
+    return;
+  }
+}
+
+export function cacheNotes(version: string, notes: ReleaseNotes) {
+  try {
+    window.localStorage.setItem(NOTES_CACHE, JSON.stringify({ version, zh: notes.zh, en: notes.en }));
+  } catch {
+    // 存储空间不足不影响这次显示。
+  }
+}
+
 /** 按下安装之后走到了哪一步。 */
 export type Step =
   | { step: "downloading" }
