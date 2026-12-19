@@ -281,6 +281,8 @@ pub fn run() {
             updater::update_check,
             updater::update_show,
             updater::update_pending,
+            updater::update_notes,
+            updater::update_open_release,
             updater::update_fit,
             updater::update_reveal,
             updater::update_copy_command,

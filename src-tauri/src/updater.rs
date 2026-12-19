@@ -59,7 +59,7 @@ pub struct Found {
 }
 
 #[derive(Clone, Default, serde::Serialize)]
-struct ReleaseNotes {
+pub struct ReleaseNotes {
     zh: Option<String>,
     en: Option<String>,
 }
@@ -180,23 +180,49 @@ async fn ask(app: &tauri::AppHandle) -> Result<Option<Found>, String> {
     if !update::newer(version, &current) {
         return Ok(None);
     }
-    // 发布说明是附带信息：取不到时仍提示用户更新。只等一小会儿，以免拖慢检查。
-    let release = tokio::time::timeout(std::time::Duration::from_secs(3), look(app))
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .flatten();
-    Ok(Some(brew_offer(version, release)))
+    // 直接提示 cask 可以安装的版本。弹窗按该版本单独取说明，不等待 latest。
+    Ok(Some(Found {
+        version: version.to_owned(),
+        notes: ReleaseNotes::default(),
+    }))
 }
 
-fn brew_offer(version: &str, release: Option<Found>) -> Found {
-    Found {
-        version: version.to_string(),
-        notes: release
-            .filter(|r| r.version == version)
-            .map(|r| r.notes)
-            .unwrap_or_default(),
+const RELEASES: &str = "https://github.com/ThinkWatchProject/ThinkWatch-Lite/releases";
+
+fn check_pending(app: &tauri::AppHandle, version: &str) -> Out<()> {
+    if pending_update(app).as_deref() != Some(version) || semver::Version::parse(version).is_err() {
+        return Err("No matching pending update".into());
     }
+    Ok(())
+}
+
+// 这里只取说明，不使用这份清单里的下载地址或签名。安装仍由更新器校验。
+fn version_notes(version: &str, text: &str) -> Option<ReleaseNotes> {
+    let raw: serde_json::Value = serde_json::from_str(text).ok()?;
+    if raw.get("version")?.as_str()? != version {
+        return None;
+    }
+    let zh = raw.get("notes").and_then(|v| v.as_str()).map(str::to_owned);
+    Some(ReleaseNotes::from_manifest(zh, &raw))
+}
+
+#[tauri::command]
+pub async fn update_notes(app: tauri::AppHandle, version: String) -> Out<ReleaseNotes> {
+    check_pending(&app, &version)?;
+    let url = format!("{RELEASES}/download/v{version}/latest.json");
+    let text = tokio::time::timeout(std::time::Duration::from_secs(10), fetch_text(&url))
+        .await
+        .map_err(|_| "Release notes timed out")??;
+    version_notes(&version, &text).ok_or_else(|| "Invalid release notes manifest".into())
+}
+
+#[tauri::command]
+pub async fn update_open_release(app: tauri::AppHandle, version: String) -> Out<()> {
+    use tauri_plugin_opener::OpenerExt;
+    check_pending(&app, &version)?;
+    app.opener()
+        .open_url(format!("{RELEASES}/tag/v{version}"), None::<&str>)
+        .map_err(|e| e.to_string().into())
 }
 
 pub(crate) const UPDATE_WINDOW: &str = "update";
@@ -1155,27 +1181,14 @@ mod tests {
     }
 
     #[test]
-    fn brew_uses_notes_only_for_the_version_in_the_cask() {
-        let release = Found {
-            version: "2026.11.20".into(),
-            notes: ReleaseNotes {
-                zh: Some("修复路由".into()),
-                en: Some("Fixed routing".into()),
-            },
-        };
-        let matching = brew_offer("2026.11.20", Some(release.clone()));
-        assert_eq!(matching.notes.zh.as_deref(), Some("修复路由"));
-        assert_eq!(matching.notes.en.as_deref(), Some("Fixed routing"));
-
-        let behind = brew_offer("2026.11.19", Some(release));
-        assert_eq!(behind.version, "2026.11.19");
-        assert_eq!(behind.notes.zh, None);
-        assert_eq!(behind.notes.en, None);
-
-        let unavailable = brew_offer("2026.11.20", None);
-        assert_eq!(unavailable.version, "2026.11.20");
-        assert_eq!(unavailable.notes.zh, None);
-        assert_eq!(unavailable.notes.en, None);
+    fn notes_must_match_the_pending_version_even_when_the_cask_lags_behind() {
+        let manifest = r#"{"version":"2026.11.20","notes":"修复路由","notes_en":"Fixed routing"}"#;
+        let notes = version_notes("2026.11.20", manifest).unwrap();
+        assert_eq!(notes.zh.as_deref(), Some("修复路由"));
+        assert_eq!(notes.en.as_deref(), Some("Fixed routing"));
+        assert!(version_notes("2026.11.19", manifest).is_none());
+        assert!(version_notes("2026.11.20", r#"{"notes":"旧版"}"#).is_none());
+        assert!(version_notes("2026.11.20", "not JSON").is_none());
     }
 
     /// 「已更新到 x」和别的告知同一个开关：**只在「系统通知」那一档弹**
