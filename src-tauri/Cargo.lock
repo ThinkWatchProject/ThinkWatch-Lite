@@ -4947,7 +4947,7 @@ dependencies = [
 
 [[package]]
 name = "thinkwatch-lite"
-version = "2026.12.19"
+version = "2026.12.20"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5458,8 +5458,8 @@ dependencies = [
 
 [[package]]
 name = "tw-api"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "serde",
  "serde_json",
@@ -5470,8 +5470,8 @@ dependencies = [
 
 [[package]]
 name = "tw-dialect"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "memchr",
  "serde",
@@ -5480,8 +5480,8 @@ dependencies = [
 
 [[package]]
 name = "tw-guard"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "aho-corasick",
  "base64 0.22.1",
@@ -5502,8 +5502,8 @@ dependencies = [
 
 [[package]]
 name = "tw-link"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "serde",
  "serde_json",
@@ -5529,8 +5529,8 @@ dependencies = [
 
 [[package]]
 name = "tw-types"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "serde",
  "ts-rs",
@@ -5538,8 +5538,8 @@ dependencies = [
 
 [[package]]
 name = "tw-watch"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "libc",
  "notify",
@@ -5549,8 +5549,8 @@ dependencies = [
 
 [[package]]
 name = "tw-yaml"
-version = "0.106.0"
-source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.0#2a6ae1a543998491e8f78c243efc33f6ddfddd0a"
+version = "0.106.1"
+source = "git+https://github.com/ThinkWatchProject/ThinkWatch-Core.git?tag=v0.106.1#2565bc8bb36a8a73664e96e44512170df1747653"
 dependencies = [
  "saphyr-parser",
  "thiserror 2.0.21",
