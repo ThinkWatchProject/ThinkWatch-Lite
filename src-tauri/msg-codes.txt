@@ -30,6 +30,7 @@ adopt.cost.grok_build.builtin_models
 adopt.cost.grok_build.campaigns
 adopt.cost.grok_build.helper_models
 adopt.cost.hermes_agent.restart
+adopt.cost.minimax_code.default_model
 adopt.cost.omp.default_model
 adopt.cost.opencode.restart
 adopt.cost.pi.default_model
@@ -176,6 +177,7 @@ adopt.plan.gateway_changed
 adopt.plan.hermes_agent.active_profile
 adopt.plan.hermes_agent.other_profiles
 adopt.plan.managed
+adopt.plan.minimax_provider_exists
 adopt.plan.no_models
 adopt.plan.no_models_nothing_written
 adopt.plan.no_record

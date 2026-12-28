@@ -20,6 +20,7 @@ pub mod hermes;
 pub mod json;
 pub mod locations;
 pub mod mcp;
+mod minimax;
 pub mod opencode;
 pub mod paths;
 pub mod pi;
