@@ -24,6 +24,15 @@ import { webToolsText } from "./WebTools.i18n";
 import { domainList, validWebConfig, WEB_LIMITS } from "./webToolsForm";
 import { localeName, localeOptions, type LocaleKind, type LocaleOption } from "./webToolsLocale";
 
+function externalUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function WebTools({ overview }: { overview: Overview }) {
   const t = useText(webToolsText);
   const active = useRef(true);
@@ -162,7 +171,15 @@ function Tester({ view }: { view: WebToolsView }) {
       <p className="tw-label text-muted-foreground">{result.cached ? t.cached : t.fetched} · {t.elapsed(result.elapsed_ms)}{result.truncated ? ` · ${t.truncated}` : ""}</p>
       {result.warnings.map((warning, i) => <p key={i} className="tw-label text-muted-foreground">{t.partial}: {errorText(warning)}</p>)}
       {!result.sources.length && <p className="tw-body">{t.noResults}</p>}
-      {result.sources.map((source, i) => <article key={`${source.url}-${i}`} className="rounded-md border border-border p-3"><a className="tw-body font-medium break-all underline" href={source.url} target="_blank" rel="noopener noreferrer">{source.title || source.url}</a><p className="tw-label text-muted-foreground break-all">{source.url}{source.engine ? ` · ${engineName(source.engine, view.available_engines)}` : ""}</p><p className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words tw-body">{source.text}</p></article>)}
+      {result.sources.map((source, i) => {
+        const href = externalUrl(source.url);
+        const title = source.title || source.url;
+        return <article key={`${source.url}-${i}`} className="rounded-md border border-border p-3">
+          {href ? <a className="tw-body font-medium break-all underline" href={href} target="_blank" rel="noopener noreferrer">{title}</a> : <span className="tw-body font-medium break-all">{title}</span>}
+          <p className="tw-label text-muted-foreground break-all">{source.url}{source.engine ? ` · ${engineName(source.engine, view.available_engines)}` : ""}</p>
+          <p className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words tw-body">{source.text}</p>
+        </article>;
+      })}
     </div>}
     <DialogFooter><Button disabled={!canRun} onClick={() => void run()}>{busy ? t.testing : t.run}</Button></DialogFooter>
   </>;
