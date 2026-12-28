@@ -602,16 +602,20 @@ pub fn adoptable() -> Vec<Client> {
         Client {
             id: "minimax-code",
             name: "MiniMax Code",
-            config: &[Loc::Home(".minimax/config.yaml")],
+            config: &[crate::paths::MINIMAX_CONFIG],
             format: Format::Yaml,
             takes_effect: TakesEffect::OnRestart,
             shadowed_by: &[],
             costs: &[(
                 code!("adopt.cost.minimax_code.default_model"),
-                "The default model stays as it is. Choose a model under ThinkWatch or run mcode -m thinkwatch/<model-id>.",
+                "The default model stays as it is. Choose ThinkWatch or run mcode -m thinkwatch/<model-id>. Only the profile shown here is changed. For --profile, select its config.yaml first. Agent features may still require MiniMax sign-in.",
             )],
-            verified: Verified::FieldsOnly,
-            marker: &[Loc::Home(".minimax")],
+            verified: Verified::Measured,
+            marker: &[
+                crate::paths::MINIMAX_DIR,
+                Loc::Home(".minimax-code/bin/mcode"),
+                Loc::Home(".minimax-code/bin/mcode.cmd"),
+            ],
             process: &["mcode"],
             env_vars: &[],
             key_elsewhere: None,
@@ -1398,6 +1402,9 @@ impl Client {
     /// Check the current connection contract, independently of model lists or
     /// the Lite version that wrote the file. Detection never changes the file.
     pub fn config_needs_update(&self, text: &str) -> bool {
+        if self.id == "minimax-code" {
+            return crate::minimax::needs_update(text);
+        }
         if self.id != "codex" {
             return false;
         }
