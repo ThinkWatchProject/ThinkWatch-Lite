@@ -76,10 +76,12 @@ before the client runs them.
   serving the same model: answers naming a different model, reported input well
   above or below theirs and low prompt-cache reads are marked on its row in the
   upstream list, with the evidence and sample sizes on hover.
-- **MCP servers, skills and hooks, scanned.** The MCP servers of thirteen
-  clients side by side, with third-party servers marked, and a scan of client
-  configuration, skills, hooks and project instructions for hidden characters,
-  prompt injection, dangerous commands and overly broad permissions.
+- **MCP servers, skills and hooks, scanned.** The MCP servers of fourteen
+  clients side by side, with third-party servers marked. MiniMax Code can be
+  managed directly with a previewed add/edit flow, and a chosen project can be
+  scanned without writing to it; client configuration, skills, hooks and project
+  instructions are checked for hidden characters, prompt injection, dangerous
+  commands and overly broad permissions.
 - **Every request traceable.** The rule a request matched, each upstream it
   tried, any conversion between API formats and how its cost was calculated;
   a finished request can be replayed against another upstream and compared

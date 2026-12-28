@@ -190,6 +190,17 @@ pub fn targets() -> Vec<Target> {
             )),
             custom_path: None,
         },
+        // mcode reads strict JSON. Project and plugin files are scan-only.
+        Target {
+            client: "minimax-code",
+            name: "MiniMax Code",
+            config: &[crate::paths::MINIMAX_MCP],
+            format: Format::Json,
+            key: &["mcpServers"],
+            copyable: true,
+            why_not: None,
+            custom_path: None,
+        },
         // Pi 0.99 起的 MCP 和 oh-my-pi 自己的那一份：顶层 `mcpServers`，写法和 Claude 的一样
         // （Pi 的文档说 Claude 那几家的条目原样抄过来就行）。只从文档和源码里查证过、本机没有
         // 样本 —— 先只读
@@ -411,6 +422,9 @@ const SECRET_KEYS: &[&str] = &[
     "headers",
     "http_headers",
     "env_http_headers",
+    "oauth",
+    "clientSecret",
+    "client_secret",
 ];
 
 /// 一份配置里 MCP server 的环境变量和请求头的值。
@@ -524,6 +538,58 @@ fn server_path(t: &Target, name: &str) -> Vec<String> {
         .collect()
 }
 
+// mcode ignores unknown transports and treats missing `enabled` as true. Do not
+// silently activate a disabled server, discard credentials or guess its transport.
+fn validate_minimax_server(name: &str, value: &Val) -> Result<(), McpError> {
+    let get = |k| value.get(&[k]);
+    let exists = |k| {
+        get(k)
+            .and_then(Val::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+    };
+    let mode = get("type").and_then(Val::as_str).unwrap_or("");
+    let stdio = exists("command") && get("url").is_none() && matches!(mode, "" | "stdio");
+    let remote = exists("url")
+        && get("command").is_none()
+        && matches!(mode, "" | "http" | "streamable-http" | "sse")
+        && get("url")
+            .and_then(Val::as_str)
+            .is_some_and(|s| s.starts_with("https://") || s.starts_with("http://"));
+    let string_map = |key| match get(key) {
+        None => true,
+        Some(Val::Obj(ms)) => ms.iter().all(|(_, v)| matches!(v, Val::Str(_))),
+        _ => false,
+    };
+    if name.trim().is_empty()
+        || name.chars().any(char::is_control)
+        || !(stdio || remote)
+        || !matches!(get("type"), None | Some(Val::Str(_)))
+        || !matches!(get("enabled"), None | Some(Val::Bool(_)))
+        || !string_map("env")
+        || !string_map("headers")
+        || get("args")
+            .is_some_and(|v| !matches!(v, Val::Arr(a) if a.iter().all(|x| matches!(x,Val::Str(_)))))
+        || (remote && (get("env").is_some() || get("args").is_some()))
+        || (stdio && (get("headers").is_some() || get("oauth").is_some()))
+        || [
+            "disabled",
+            "http_headers",
+            "env_http_headers",
+            "bearer_token_env_var",
+            "environment",
+            "builtin",
+        ]
+        .iter()
+        .any(|k| get(k).is_some())
+    {
+        return Err(parse_err(
+            "minimax-code",
+            "expected an mcode stdio command or HTTP/SSE URL with compatible options",
+        ));
+    }
+    Ok(())
+}
+
 /// 把一份 server 配置写进某个客户端。**只动那一个键。**
 pub fn plan_copy(t: &Target, home: &Path, name: &str, value: &Val) -> Result<Plan, McpError> {
     t.check()?;
@@ -533,7 +599,13 @@ pub fn plan_copy(t: &Target, home: &Path, name: &str, value: &Val) -> Result<Pla
         .clone()
         .unwrap_or_else(|| empty(t.format).to_string());
     let field = server_path(t, name);
+    if t.client == "minimax-code" {
+        validate_minimax_server(name, value)?;
+    }
     let after = put(t, &base, &refs(&field), value)?;
+    if t.client == "minimax-code" && serde_json::from_str::<serde_json::Value>(&after).is_err() {
+        return Err(parse_err(t.client, "mcode requires strict JSON"));
+    }
     Ok(Plan {
         noop: before.as_deref() == Some(after.as_str()),
         field,

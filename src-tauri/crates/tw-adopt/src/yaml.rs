@@ -181,9 +181,34 @@ pub fn set(text: &str, path: &[&str], value: &Val) -> Result<String, YErr> {
         out.push('\n');
         return Ok(out);
     }
+    // A flow map cannot contain a block or grow several levels in one patch.
+    // Insert the first missing key, wrapping the rest in a quoted flow value.
+    if path.len() > 1 {
+        let keys = steps(path);
+        let nodes = tw_yaml::nodes(text)?;
+        if let Some(parent) = nodes
+            .iter()
+            .rev()
+            .find(|n| n.path.len() < keys.len() && keys.starts_with(&n.path))
+            && matches!(parent.kind, tw_yaml::NodeKind::Map)
+            && text.as_bytes().get(parent.bytes.start) == Some(&b'{')
+        {
+            let depth = parent.path.len() + 1;
+            let nested = path[depth..]
+                .iter()
+                .rev()
+                .fold(value.clone(), |v, k| Val::Obj(vec![(k.to_string(), v)]));
+            return Ok(tw_yaml::put(
+                text,
+                &keys[..depth],
+                tw_yaml::Put::Inline(&crate::json::inline(&nested)),
+            )?);
+        }
+    }
     if let Val::Arr(_) | Val::Obj(_) = value {
         let rendered = block(value);
-        let put = if rendered.contains('\n') {
+        // A single entry (e.g. `model: {}`) is still a block, not a scalar.
+        let put = if rendered != "{}" && rendered != "[]" {
             tw_yaml::Put::Block(&rendered)
         } else {
             tw_yaml::Put::Inline(&rendered)
@@ -219,7 +244,7 @@ pub fn set(text: &str, path: &[&str], value: &Val) -> Result<String, YErr> {
 /// （块标量、嵌套映射）不碰，原样返回。我们自己写进去的永远是单行，所以还原时
 /// 够用；碰上不是我们写的形状，宁可不动。嵌套的键交给 [`tw_yaml::remove_key`]。
 pub fn remove(text: &str, path: &[&str]) -> Result<String, YErr> {
-    if path.len() > 1 {
+    if path.len() > 1 || tw_yaml::is_flow_at(text, &[])? {
         return Ok(remove_nested(text, &steps(path))?);
     }
     let k = path.first().copied().unwrap_or_default();
@@ -666,7 +691,11 @@ mod tests {
             "refs: { 'A': \"a,}\" }\n",
         ] {
             let with = set(t, &["refs", "K"], &Val::s("v")).unwrap();
-            assert!(with.contains("K: v"), "{with}");
+            assert_eq!(
+                get(&with, &["refs", "K"]).unwrap().as_deref(),
+                Some("v"),
+                "{with}"
+            );
             assert_eq!(remove(&with, &["refs", "K"]).unwrap(), t);
         }
         // 用户自己的那一项照样摘得掉，别的不动

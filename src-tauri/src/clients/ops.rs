@@ -506,7 +506,21 @@ fn view(
             hide.apply(&tw_adopt::yaml::mask_values(
                 t,
                 &[],
-                &["apiKey", "headers", "token", "api_key"],
+                &[
+                    "apiKey",
+                    "apiKeys",
+                    "headers",
+                    "token",
+                    "api_key",
+                    "accessToken",
+                    "refreshToken",
+                    "access_token",
+                    "refresh_token",
+                    "clientSecret",
+                    "client_secret",
+                    "oauth",
+                    "env",
+                ],
                 MASK,
             ))
         } else {

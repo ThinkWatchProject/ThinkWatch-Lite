@@ -71,6 +71,28 @@ pub fn edits(gw: &Gateway) -> Vec<Edit> {
     ]
 }
 
+/// Check the offline contract without comparing or returning the user's key.
+pub fn needs_update(text: &str) -> bool {
+    let Ok(root) = crate::yamlval::value(text) else {
+        return true;
+    };
+    let Some(p) = root.get(&["custom_provider", PROVIDER_ID]) else {
+        return true;
+    };
+    let field = |path: &[&str]| p.get(path).and_then(Val::as_str);
+    flag_of(p.get(&["enabled"]).cloned()) != Some(true)
+        || field(&["kind"]) != Some("custom")
+        || field(&["api"]) != Some(Api::Chat.slug())
+        || field(&["options", "authMode"]) != Some("api-key")
+        || !field(&["options", "baseURL"]).is_some_and(|s| s.trim_end_matches('/').ends_with("/v1"))
+        || field(&["options", "apiKey"]).is_none_or(|s| s.trim().is_empty())
+        || !matches!(p.get(&["models"]), Some(Val::Obj(ms)) if ms.iter().all(|(_,m)| {
+            matches!(m, Val::Obj(_)) && (flag_of(lookup(m,&["reasoning"])) != Some(true)
+                || (m.get(&["thinking_config","mode"]).and_then(Val::as_str) == Some("switchable")
+                    && m.get(&["thinking_config","default_value"]).and_then(Val::as_str) == Some("true")))
+        }))
+}
+
 pub fn models_in(text: &str) -> Option<Vec<ModelCard>> {
     let root = crate::yamlval::value(text).ok()?;
     let provider = lookup(&root, &["custom_provider", PROVIDER_ID])?;
@@ -89,4 +111,34 @@ pub fn models_in(text: &str) -> Option<Vec<ModelCard>> {
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_update;
+
+    #[test]
+    fn the_connection_contract_accepts_bool_enabled_and_rejects_wrong_shape() {
+        let good = r#"
+custom_provider:
+  thinkwatch:
+    kind: custom
+    enabled: true
+    api: openai-completions
+    options:
+      authMode: api-key
+      baseURL: https://127.0.0.1:8788/v1
+      apiKey: secret
+    models:
+      plain: {}
+"#;
+        assert!(!needs_update(good));
+        assert!(needs_update(
+            &good.replace("enabled: true", "enabled: false")
+        ));
+        assert!(needs_update(&good.replace(
+            "baseURL: https://127.0.0.1:8788/v1",
+            "baseURL: https://example.test"
+        )));
+    }
 }

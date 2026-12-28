@@ -250,6 +250,7 @@ struct Dirs {
     qwen: PathBuf,
     /// Hermes Agent 默认 profile 的 `~/.hermes`：按类别分层的 skills、SOUL.md
     hermes: PathBuf,
+    minimax: PathBuf,
 }
 
 fn scan_dirs(home: &Path, moved: &BTreeMap<String, Places>) -> Dirs {
@@ -272,6 +273,7 @@ fn scan_dirs(home: &Path, moved: &BTreeMap<String, Places>) -> Dirs {
         grok: at("grok-build", tw_adopt::paths::GROK_DIR),
         qwen: at("qwen-code", tw_adopt::paths::QWEN_DIR),
         hermes: at("hermes-agent", tw_adopt::paths::HERMES_DIR),
+        minimax: at("minimax-code", tw_adopt::paths::MINIMAX_DIR),
     }
 }
 
@@ -309,6 +311,7 @@ pub fn candidates(home: &Path, moved: &BTreeMap<String, Places>) -> Vec<Source> 
         grok,
         qwen,
         hermes,
+        minimax,
     } = scan_dirs(home, moved);
     let mut v = vec![
         // 危险度第一：hooks 直接执行 shell
@@ -361,6 +364,29 @@ pub fn candidates(home: &Path, moved: &BTreeMap<String, Places>) -> Vec<Source> 
                 Role::Mcp,
                 tw_adopt::paths::ZED_SETTINGS.resolve(home),
             ),
+        ),
+        f(
+            "minimax-code",
+            Kind::Mcp,
+            at(
+                "minimax-code",
+                Role::Mcp,
+                tw_adopt::paths::MINIMAX_MCP.resolve(home),
+            ),
+        ),
+        f(
+            "minimax-code",
+            Kind::Hooks,
+            at(
+                "minimax-code",
+                Role::Config,
+                tw_adopt::paths::MINIMAX_CONFIG.resolve(home),
+            ),
+        ),
+        f(
+            "minimax-code",
+            Kind::Instructions,
+            minimax.join("AGENTS.md"),
         ),
         // Pi 0.99 起的 MCP，和 oh-my-pi 自己的那两份（`.mcp.json` 是它为兼容也读的）
         f(
@@ -512,10 +538,121 @@ pub fn candidates(home: &Path, moved: &BTreeMap<String, Places>) -> Vec<Source> 
         v.push(f("qwen-code", Kind::Instructions, p));
     }
     // Hermes Agent：钩子写在 config.yaml 里，跟着 MCP 那一份扫；skill 按类别分了层
+    v.extend(minimax_extensions(&minimax));
     for p in skills_deep(&hermes.join("skills")) {
         v.push(f("hermes-agent", Kind::Skill, p));
     }
     v
+}
+
+// Only inspect known inputs. In particular, never descend into agent workspaces,
+// sessions, databases, auth stores, or a path supplied by a plugin manifest.
+fn minimax_extensions(base: &Path) -> Vec<Source> {
+    fn children(dir: &Path) -> Vec<PathBuf> {
+        if dir.is_symlink() {
+            return vec![];
+        }
+        let mut dirs: Vec<_> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                e.file_type().is_ok_and(|t| t.is_dir())
+                    && !e.file_name().to_string_lossy().starts_with('.')
+            })
+            .map(|e| e.path())
+            .collect();
+        dirs.sort();
+        dirs
+    }
+    let mut out = vec![];
+    let mut add = |root: &Path, client, kind, path: PathBuf| {
+        if path.is_file()
+            && !path.is_symlink()
+            && root
+                .canonicalize()
+                .is_ok_and(|r| path.canonicalize().is_ok_and(|p| p.starts_with(r)))
+        {
+            out.push(f(client, kind, path));
+        }
+    };
+    for agent in children(&base.join("agents")) {
+        for name in ["agent.md", "PERSONA.md"] {
+            add(base, "minimax-code", Kind::Agent, agent.join(name));
+        }
+    }
+    let mut packages = vec![("minimax-code", base.to_owned())];
+    packages.extend(
+        children(&base.join("plugins"))
+            .into_iter()
+            .map(|p| ("minimax-code-plugin", p)),
+    );
+    for (client, root) in packages {
+        for sub in children(&root.join("skills")) {
+            add(&root, client, Kind::Skill, sub.join("SKILL.md"));
+        }
+        for (dir, kind) in [("commands", Kind::Command), ("agents", Kind::Agent)] {
+            if !root.join(dir).is_symlink() {
+                for file in md_in(&root.join(dir)) {
+                    add(&root, client, kind, file);
+                }
+            }
+        }
+        if client == "minimax-code-plugin" {
+            add(
+                &root,
+                client,
+                Kind::Hooks,
+                root.join(".minimax-plugin/plugin.json"),
+            );
+            for file in files_in(&root, &["json"]) {
+                if file
+                    .file_name()
+                    .and_then(|x| x.to_str())
+                    .is_some_and(|n| n == "mcp.json" || n.ends_with(".mcp.json"))
+                {
+                    add(&root, client, Kind::Mcp, file);
+                }
+            }
+            if !root.join("hooks").is_symlink() {
+                for file in files_in(&root.join("hooks"), &["json"]) {
+                    add(&root, client, Kind::Hooks, file);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Read-only project inventory. A native folder picker supplies this root; do
+/// not treat the project's `.mcp.json` as the writable profile MCP file.
+pub fn minimax_project(dir: &Path) -> Vec<Source> {
+    let Ok(root) = dir.canonicalize() else {
+        return vec![];
+    };
+    let mut out = vec![];
+    for (name, kind) in [
+        (".mcp.json", Kind::Mcp),
+        ("AGENTS.md", Kind::Instructions),
+        ("CLAUDE.md", Kind::Instructions),
+    ] {
+        out.push(f("minimax-code-project", kind, root.join(name)));
+    }
+    for sub in [".minimax/skills", ".agents/skills"] {
+        let skills = under(&root, sub);
+        if skills.canonicalize().is_ok_and(|p| p.starts_with(&root)) {
+            out.extend(
+                skills_in(&skills)
+                    .into_iter()
+                    .map(|p| f("minimax-code-project", Kind::Skill, p)),
+            );
+        }
+    }
+    out.retain(|s| s.path.is_file() && s.path.canonicalize().is_ok_and(|p| p.starts_with(&root)));
+    for s in &mut out {
+        s.project = Some(root.clone());
+    }
+    out
 }
 
 /// 按形状找的来源（skill、斜杠命令、subagent、dsh 的 profile）会在哪个目录里冒出来。
@@ -570,6 +707,10 @@ pub fn roots(home: &Path, moved: &BTreeMap<String, Places>) -> Vec<Root> {
         root(d.qwen.join("commands"), false),
         root(d.qwen.join("agents"), false),
         root(d.qwen.join("rules"), false),
+        root(d.minimax.join("skills"), true),
+        root(d.minimax.join("agents"), true),
+        root(d.minimax.join("commands"), false),
+        root(d.minimax.join("plugins"), true),
         root(hermes_skills, true),
     ];
     v.extend(categories);

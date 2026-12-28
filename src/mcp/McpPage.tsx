@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { MonitorIcon, RefreshCwIcon } from "lucide-react";
+import { FolderSearchIcon, MonitorIcon, RefreshCwIcon } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useResource } from "@/lib/resource";
 import { Banner } from "@/ui/banner";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ui/dialog";
 import { Button } from "@/ui/button";
 import { Count } from "@/ui/count";
 import { usePending } from "@/ui/notify";
@@ -12,6 +13,8 @@ import { Loadable, TableSkeleton } from "@/ui/states";
 import { StatusDot } from "@/ui/status-dot";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/tabs";
 import { useText } from "@/i18n";
+import { commonText } from "@/i18n/common.i18n";
+import { coreText } from "@/i18n/core.i18n";
 import type { AdoptResponse, McpOpRequest, McpTargetView, PlanView, ScanFinding, ScanReport } from "@/types";
 import { useRemote } from "@/connection/useRemote";
 import { remoteText } from "@/connection/remote.i18n";
@@ -20,7 +23,7 @@ import { LocationsDialog } from "@/clients/LocationsDialog";
 import { isStalePlan } from "@/clients/api";
 import { Extensions } from "./Extensions";
 import { FindingDetail, Findings } from "./Findings";
-import { Matrix, McpConfirm, ServerDialog } from "./Matrix";
+import { Matrix, McpConfirm, MiniMaxDialog, ServerDialog } from "./Matrix";
 import { mcpText } from "./McpPage.i18n";
 import { LEVELS, levelTone } from "./parts";
 
@@ -84,13 +87,17 @@ export default function McpPage({
   const [rescanning, runRescan] = usePending();
   // 手动重扫失败要说出来（后台重扫失败照旧画着上一次的结果）
   const rescan = () => void runRescan(async () => void data.mutate(await scan()));
-
   /** 点了格子：先算一份改动，不直接写 —— 和接管同一条纪律 */
   /** `stale`：刚才确认时目标文件已经被改过，这一份是按现在的内容重算的 */
   const [confirm, setConfirm] = useState<{ req: McpOpRequest; plan: PlanView; stale?: boolean } | null>(null);
   const [planning, runPlan] = usePending();
-  const ask = (req: McpOpRequest) =>
-    void runPlan(async () => setConfirm({ req, plan: await invoke<PlanView>("plan_mcp", { req }) }));
+  const ask = async (req: McpOpRequest) => {
+    const result = await runPlan(async () => {
+      setConfirm({ req, plan: await invoke<PlanView>("plan_mcp", { req }) });
+      return true;
+    });
+    return result;
+  };
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<unknown>(null);
   async function apply() {
@@ -123,6 +130,14 @@ export default function McpPage({
   const [server, setServer] = useState<string | null>(null);
   const [finding, setFinding] = useState<ScanFinding | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
+  const [manageMinimax, setManageMinimax] = useState(false);
+  const [projectReport, setProjectReport] = useState<ScanReport | null>(null);
+  const [projectScanning, runProjectScan] = usePending();
+  const scanProject = () =>
+    void runProjectScan(async () => {
+      const next = await invoke<ScanReport | null>("scan_minimax_project");
+      if (next) setProjectReport(next);
+    });
 
   const report = data.data?.report;
   const targets = data.data?.targets ?? [];
@@ -137,10 +152,18 @@ export default function McpPage({
         <PageHeader
           summary={data.data ? <Summary of={data.data} /> : data.loading ? <Skeleton className="my-1 h-3 w-56 rounded-sm" /> : null}
           actions={
-            <Button size="sm" variant="outline" pending={rescanning} disabled={!data.data} onClick={rescan}>
-              {!rescanning && <RefreshCwIcon />}
-              {t.rescan}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {data.data?.targets.some((x) => x.client === "minimax-code" && x.present) && (
+                <Button size="sm" variant="outline" pending={projectScanning} onClick={scanProject}>
+                  {!projectScanning && <FolderSearchIcon />}
+                  {t.scanMinimaxProject}
+                </Button>
+              )}
+              <Button size="sm" variant="outline" pending={rescanning} disabled={!data.data} onClick={rescan}>
+                {!rescanning && <RefreshCwIcon />}
+                {t.rescan}
+              </Button>
+            </div>
           }
           tabs={
             <TabsList variant="line">
@@ -186,6 +209,7 @@ export default function McpPage({
                     onOpen={setServer}
                     onRescan={rescan}
                     onMove={setMoving}
+                    onManageMinimax={() => setManageMinimax(true)}
                   />
                 ) : k === "extensions" ? (
                   <Extensions
@@ -233,6 +257,16 @@ export default function McpPage({
           onClose={() => setServer(null)}
         />
       )}
+      {manageMinimax && report && (
+        <MiniMaxDialog
+          servers={[...new Set(report.mcp.filter((m) => m.client === "minimax-code").map((m) => m.name))].sort()}
+          onAsk={ask}
+          onClose={() => setManageMinimax(false)}
+        />
+      )}
+      {projectReport && (
+        <ProjectScanDialog report={projectReport} nameOf={nameOf} onClose={() => setProjectReport(null)} />
+      )}
       {confirm && (
         <McpConfirm
           plan={confirm.plan}
@@ -249,6 +283,54 @@ export default function McpPage({
         />
       )}
     </Tabs>
+  );
+}
+
+function ProjectScanDialog({
+  report,
+  nameOf,
+  onClose,
+}: {
+  report: ScanReport;
+  nameOf: (client: string) => string;
+  onClose: () => void;
+}) {
+  const t = useText(mcpText);
+  const common = useText(commonText);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[80vh] overflow-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{t.projectScanTitle}</DialogTitle>
+          <DialogDescription>{t.projectScanSummary(report.scanned, report.findings.length)}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          {report.findings.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              {report.findings.map((f, i) => (
+                <div key={`${f.path}:${f.line}:${i}`} className="rounded-lg border border-border bg-surface/40 px-3 py-2">
+                  <div className="font-medium">{coreText(f.title)}</div>
+                  <div className="tw-label text-muted-foreground">{coreText(f.detail)}</div>
+                  <div className="mt-1 truncate font-mono tw-label text-muted-foreground" title={f.path}>{f.path}{f.line ? `:${f.line}` : ""}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="tw-body">{t.clean}</p>
+          )}
+          {report.mcp.length > 0 && (
+            <div>
+              <h3 className="font-medium">{t.server}</h3>
+              <ul className="mt-1 list-disc pl-5 tw-label text-muted-foreground">
+                {[...new Set(report.mcp.map((m) => `${m.name} · ${nameOf(m.client)}`))].map((m) => <li key={m}>{m}</li>)}
+              </ul>
+            </div>
+          )}
+          {report.unreadable.length > 0 && <p className="tw-label text-warning-foreground">{t.unreadable(report.unreadable.length)}</p>}
+        </div>
+        <DialogFooter><Button onClick={onClose}>{common.close}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

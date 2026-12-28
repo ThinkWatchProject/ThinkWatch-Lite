@@ -590,14 +590,14 @@ endpoint: string, };
 /**
  * MCP 矩阵上的一下。
  */
-export type McpOp = "copy" | "remove";
+export type McpOp = "copy" | "remove" | "add" | "edit";
 
 /**
  * 在矩阵上点一下。
  */
 export type McpOpRequest = { 
 /**
- * `copy` 或 `remove`
+ * Copy, remove, or explicitly add/edit a MiniMax user server.
  */
 op: McpOp, name: string, 
 /**
@@ -607,7 +607,11 @@ from: string | null,
 /**
  * 写到（或从中删掉）哪个客户端
  */
-to: string, };
+to: string, 
+/**
+ * JSON object of supplied fields only. No original secrets are returned.
+ */
+patch?: string, };
 
 /**
  * 哪些客户端能被写入，哪些只能看。

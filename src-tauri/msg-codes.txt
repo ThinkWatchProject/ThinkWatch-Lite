@@ -138,6 +138,7 @@ adopt.manual.cursor.open
 adopt.manual.file
 adopt.manual.zed.key
 adopt.mcp.dsh_rows
+adopt.mcp.minimax_invalid
 adopt.mcp.not_copyable
 adopt.mcp.not_there
 adopt.mcp.parse_failed
@@ -208,6 +209,8 @@ scan.hidden.not_all_checked
 scan.hidden.not_all_checked.detail
 scan.mcp.remote
 scan.mcp.remote.detail
+scan.minimax.permissions
+scan.minimax.permissions.detail
 scan.rule
 scan.rule.detail
 scan.skill.all_tools

@@ -25,6 +25,70 @@ fn target(id: &str, home: &Path) -> Result<mcp::Target, Msg> {
 fn plan(home: &Path, req: &wire::McpOpRequest) -> Result<mcp::Plan, Msg> {
     let to = target(&req.to, home)?;
     match req.op {
+        wire::McpOp::Add | wire::McpOp::Edit => {
+            let invalid = || tw_types::msg!("adopt.mcp.minimax_invalid" => "Check the server name and JSON. Use a new name to add a server. To change the destination of a server with credentials, remove it and add it again.");
+            if to.client != "minimax-code" {
+                return Err(invalid());
+            }
+            if req.name.trim().is_empty() || req.name.chars().any(char::is_control) {
+                return Err(invalid());
+            }
+            let patch = req.patch.as_deref().ok_or_else(invalid)?;
+            let mut value = tw_adopt::json::value(patch).map_err(|_| invalid())?;
+            let tw_adopt::json::Val::Obj(fields) = &value else {
+                return Err(invalid());
+            };
+            if fields.is_empty() {
+                return Err(invalid());
+            }
+            let current = mcp::read_server(&to, home, &req.name);
+            match (req.op, current) {
+                (wire::McpOp::Add, Err(mcp::McpError::NotThere { .. })) => (),
+                (wire::McpOp::Edit, Ok(mut original)) => {
+                    let tw_adopt::json::Val::Obj(old) = &original else {
+                        return Err(invalid());
+                    };
+                    let sensitive = old.iter().any(|(k, _)| {
+                        matches!(
+                            k.as_str(),
+                            "env"
+                                | "environment"
+                                | "headers"
+                                | "http_headers"
+                                | "env_http_headers"
+                                | "oauth"
+                                | "clientSecret"
+                                | "client_secret"
+                        )
+                    });
+                    for (key, v) in fields {
+                        if sensitive
+                            && matches!(
+                                key.as_str(),
+                                "command"
+                                    | "args"
+                                    | "url"
+                                    | "type"
+                                    | "env"
+                                    | "environment"
+                                    | "headers"
+                                    | "http_headers"
+                                    | "env_http_headers"
+                                    | "oauth"
+                                    | "clientSecret"
+                                    | "client_secret"
+                            )
+                        {
+                            return Err(invalid());
+                        }
+                        original = original.with(&[key], v);
+                    }
+                    value = original;
+                }
+                _ => return Err(invalid()),
+            }
+            mcp::plan_copy(&to, home, &req.name, &value).map_err(|e| e.msg())
+        }
         wire::McpOp::Remove => mcp::plan_remove(&to, home, &req.name).map_err(|e| e.msg()),
         wire::McpOp::Copy => {
             let from = target(req.from.as_deref().unwrap_or_default(), home)?;
@@ -69,11 +133,35 @@ pub fn plan_op(home: &Path, req: &wire::McpOpRequest) -> Result<wire::PlanView, 
             .chain([&p.after])
             .flat_map(|t| mcp::server_secrets(format, t)),
     );
+    let masked = |text: &str| {
+        if format == tw_adopt::clients::Format::Json
+            && (req.to == "minimax-code" || req.from.as_deref() == Some("minimax-code"))
+        {
+            tw_adopt::json::mask_fields(
+                text,
+                &[
+                    "env",
+                    "headers",
+                    "oauth",
+                    "apiKey",
+                    "token",
+                    "clientSecret",
+                    "client_secret",
+                    "http_headers",
+                    "env_http_headers",
+                    "environment",
+                ],
+                "«hidden secret»",
+            )
+        } else {
+            hide.apply(text)
+        }
+    };
     Ok(wire::PlanView {
         client: p.client,
         path: p.path.display().to_string(),
-        before: p.before.as_deref().map(|t| hide.apply(t)),
-        after: hide.apply(&p.after),
+        before: p.before.as_deref().map(masked),
+        after: masked(&p.after),
         notes: Vec::new(),
         shadows: Vec::new(),
         noop: p.noop,
@@ -101,7 +189,10 @@ pub fn plan_op(home: &Path, req: &wire::McpOpRequest) -> Result<wire::PlanView, 
 
 /// 目标文件改之前那一份的指纹（`clients::ops::fingerprint`）
 fn digest(p: &mcp::Plan) -> String {
-    crate::clients::ops::fingerprint([(p.path.as_path(), p.before.as_deref().map(str::as_bytes))])
+    crate::clients::ops::fingerprint([
+        (p.path.as_path(), p.before.as_deref().map(str::as_bytes)),
+        (p.path.as_path(), Some(p.after.as_bytes())),
+    ])
 }
 
 /// 落盘。**用户在 diff 上点过确认之后才该到这里。**
@@ -166,6 +257,7 @@ mod tests {
             name: name.into(),
             from: from.map(str::to_string),
             to: to.into(),
+            patch: None,
         }
     }
 
@@ -277,6 +369,42 @@ mod tests {
         apply(h.path(), &h.path().join("backups"), &r, None).unwrap();
         let text = std::fs::read_to_string(h.path().join(".claude.json")).unwrap();
         assert!(!text.contains("\"fs\""), "{text}");
+    }
+
+    #[test]
+    fn minimax_add_and_edit_are_planned_without_echoing_secrets() {
+        let h = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(h.path().join(".minimax")).unwrap();
+        std::fs::write(
+            h.path().join(".minimax/mcp.json"),
+            r#"{ "mcpServers": { "local": { "command": "node", "args": ["old.js"], "env": { "TOKEN": "short-secret" } } } }"#,
+        )
+        .unwrap();
+        let add = wire::McpOpRequest {
+            op: wire::McpOp::Add,
+            name: "new-server".into(),
+            from: None,
+            to: "minimax-code".into(),
+            patch: Some(r#"{"command":"node","args":["server.js"]}"#.into()),
+        };
+        let p = plan_op(h.path(), &add).unwrap();
+        assert!(p.after.contains("new-server"), "{}", p.after);
+        apply(h.path(), &h.path().join("backups"), &add, Some(&p.digest)).unwrap();
+        let edit = wire::McpOpRequest {
+            op: wire::McpOp::Edit,
+            name: "local".into(),
+            from: None,
+            to: "minimax-code".into(),
+            patch: Some(r#"{"timeout":30}"#.into()),
+        };
+        let p = plan_op(h.path(), &edit).unwrap();
+        assert!(!p.after.contains("short-secret"), "{}", p.after);
+        assert!(p.after.contains("timeout"), "{}", p.after);
+        let bad = wire::McpOpRequest {
+            patch: Some(r#"{"command":"other"}"#.into()),
+            ..edit
+        };
+        assert!(plan_op(h.path(), &bad).is_err());
     }
 
     #[test]

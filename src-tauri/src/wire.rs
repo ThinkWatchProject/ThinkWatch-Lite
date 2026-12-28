@@ -678,12 +678,16 @@ pub enum McpOp {
     Copy,
     #[serde(rename = "remove")]
     Remove,
+    #[serde(rename = "add")]
+    Add,
+    #[serde(rename = "edit")]
+    Edit,
 }
 
 /// 在矩阵上点一下。
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct McpOpRequest {
-    /// `copy` 或 `remove`
+    /// Copy, remove, or explicitly add/edit a MiniMax user server.
     pub op: McpOp,
     pub name: String,
     /// `copy` 时从哪个客户端取
@@ -691,6 +695,10 @@ pub struct McpOpRequest {
     pub from: Option<String>,
     /// 写到（或从中删掉）哪个客户端
     pub to: String,
+    /// JSON object of supplied fields only. No original secrets are returned.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub patch: Option<String>,
 }
 
 /// 哪些客户端能被写入，哪些只能看。
