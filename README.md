@@ -52,7 +52,7 @@ before the client runs them.
 ## Highlights
 
 - **Connect once, switch freely.** Claude Code, Claude Desktop, Codex,
-  opencode, Pi, oh-my-pi, Grok Build, Qwen Code, Hermes Agent, Zed, Aider and
+  opencode, Pi, MiniMax Code, oh-my-pi, Grok Build, Qwen Code, Hermes Agent, Zed, Aider and
   DeepSeek Harness are pointed at the gateway in one step, with the change
   previewed, the original file backed up and a restore always available;
   Cursor, Continue and Antigravity CLI come with instructions. Switching

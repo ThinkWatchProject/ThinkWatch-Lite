@@ -78,6 +78,12 @@ fn endpoint_of(c: &Client, text: &str) -> Option<String> {
         "dsh" => vec!["llm-deepseek", "config", "baseURL"],
         // provider 本身的地址。Claude 那几个模型自己另写的不带 /v1 的地址不算在这里
         "pi" | "omp" => vec!["providers", crate::clients::PROVIDER_ID, "baseUrl"],
+        "minimax-code" => vec![
+            "custom_provider",
+            crate::clients::PROVIDER_ID,
+            "options",
+            "baseURL",
+        ],
         "claude-desktop" => vec!["inferenceGatewayBaseUrl"],
         _ => return None,
     };

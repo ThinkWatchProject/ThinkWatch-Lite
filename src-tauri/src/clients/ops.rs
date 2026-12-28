@@ -501,11 +501,23 @@ fn view(
     let hide = Hide::of(p, secrets, gateway);
     // 另一份文件里整段是密钥的那几节（dsh 凭据文件的 `refs`、`records`）整段打码
     let file = |t: &str| hide.apply(&tw_adopt::yaml::mask_under(t, roots, MASK));
+    let main = |t: &str| {
+        if p.client == "minimax-code" {
+            hide.apply(&tw_adopt::yaml::mask_values(
+                t,
+                &[],
+                &["apiKey", "headers", "token", "api_key"],
+                MASK,
+            ))
+        } else {
+            hide.apply(t)
+        }
+    };
     wire::PlanView {
         client: p.client.clone(),
         path: p.path.display().to_string(),
-        before: p.before.as_deref().map(|t| hide.apply(t)),
-        after: hide.apply(&p.after),
+        before: p.before.as_deref().map(main),
+        after: main(&p.after),
         notes: p.notes.clone(),
         shadows: p.shadows.iter().map(|x| x.display().to_string()).collect(),
         noop: p.is_noop(),

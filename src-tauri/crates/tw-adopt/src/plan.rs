@@ -38,6 +38,8 @@ pub enum PlanError {
     },
     #[error("{}", self.msg())]
     Parse { client: String, msg: String },
+    #[error("{}", self.msg())]
+    MiniMaxProviderExists,
     #[error(transparent)]
     Write(#[from] ForeignError),
     #[error("{}", self.msg())]
@@ -79,6 +81,10 @@ impl PlanError {
             PlanError::Parse { client, msg } => msg!(
                 "adopt.plan.parse_failed", client = client, detail = msg =>
                 "the configuration of {client} could not be parsed, so nothing was changed: {detail}"
+            ),
+            PlanError::MiniMaxProviderExists => msg!(
+                "adopt.plan.minimax_provider_exists" =>
+                "MiniMax Code already has a provider named thinkwatch. Rename it first. Nothing was changed."
             ),
             PlanError::Write(e) => e.msg(),
             PlanError::ForeignSidecar {
@@ -562,6 +568,11 @@ pub(crate) fn adopt_file(
         }
         r => r,
     };
+    // YAML 还原不能保留已有模型表中标量的类型，不覆盖用户自己的同名服务商。
+    if client == "minimax-code" && prior_rec.is_none() && crate::minimax::models_in(&base).is_some()
+    {
+        return Err(PlanError::MiniMaxProviderExists);
+    }
     let prior_originals = match &prior_rec {
         Some(r) => Some(originals_from(r, fmt, client)?),
         None => None,

@@ -403,6 +403,11 @@ fn flow_close(text: &str, open: usize) -> Option<usize> {
 /// 解析不了就整份换成 `mask` —— 宁可 diff 看不清，也不把一份认不出形状的
 /// 密钥文件原样摆出来。
 pub fn mask_under(text: &str, roots: &[&str], mask: &str) -> String {
+    mask_values(text, roots, &[], mask)
+}
+
+/// 同时按字段名遮盖凭据，短密钥和带转义的值也按原文区间处理。
+pub fn mask_values(text: &str, roots: &[&str], keys: &[&str], mask: &str) -> String {
     let Ok(nodes) = tw_yaml::nodes(text) else {
         return mask.to_string();
     };
@@ -410,8 +415,11 @@ pub fn mask_under(text: &str, roots: &[&str], mask: &str) -> String {
         .iter()
         .filter(|n| matches!(n.kind, tw_yaml::NodeKind::Scalar { .. }))
         .filter(|n| {
-            n.path.len() > 1
-                && matches!(n.path.first(), Some(Step::Key(k)) if roots.contains(&k.as_str()))
+            matches!(n.path.first(), Some(Step::Key(k)) if roots.contains(&k.as_str()))
+                && n.path.len() > 1
+                || n.path
+                    .iter()
+                    .any(|s| matches!(s, Step::Key(k) if keys.contains(&k.as_str())))
         })
         .map(|n| n.bytes.clone())
         .filter(|b| !b.is_empty())

@@ -1861,7 +1861,15 @@ fn model_specs_are_written_read_back_and_restored() {
         models: vec![card("claude-sonnet"), ModelCard::named("gpt-5")],
         ..gw()
     };
-    for (id, before) in [("pi", PI), ("omp", OMP), ("opencode", "{}\n")] {
+    for (id, before) in [
+        ("pi", PI),
+        ("omp", OMP),
+        ("opencode", "{}\n"),
+        (
+            "minimax-code",
+            "defaultModel: minimax/original\ncustom_provider:\n  other:\n    name: Other\n",
+        ),
+    ] {
         let b = bed(id, before);
         let c = client(id);
         let p = plan_adopt(&c, &b.home, &g, &Around::default()).unwrap();
@@ -1870,6 +1878,7 @@ fn model_specs_are_written_read_back_and_restored() {
         let field = match id {
             "opencode" => "\"context\": 200000",
             "pi" => "\"contextWindow\": 200000",
+            "minimax-code" => "context: 200000",
             _ => "contextWindow: 200000",
         };
         assert!(after.contains(field), "{id}: {after}");
