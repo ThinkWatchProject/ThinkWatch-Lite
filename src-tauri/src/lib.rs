@@ -318,6 +318,7 @@ pub fn run() {
             plugins::plugin_save_confirmed,
             plugins::plugin_approve_confirmed,
             scan::scan_clients,
+            scan::scan_minimax_project,
             diagnostics::save_diagnostics,
             sync::pick_sync_folder,
             sync::sync_device_name,

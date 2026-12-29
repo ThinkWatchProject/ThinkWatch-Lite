@@ -56,6 +56,10 @@ fn rules() -> &'static tw_guard::tools::rules::Rules {
 /// 扫一遍用户级的配置面。
 pub fn scan(home: &Path) -> wire::ScanReport {
     let sources = tw_scan::sources::user_level(home, &crate::clients::locations::moved(home));
+    scan_sources(sources)
+}
+
+fn scan_sources(sources: Vec<tw_scan::sources::Source>) -> wire::ScanReport {
     let scanned = sources.len();
     let r = tw_scan::report::scan(&sources, rules());
     wire::ScanReport {
@@ -100,6 +104,28 @@ pub fn scan(home: &Path) -> wire::ScanReport {
         unreadable: r.unreadable,
         scanned,
     }
+}
+
+/// One-off project scan. The webview never supplies an arbitrary directory.
+#[tauri::command]
+pub async fn scan_minimax_project(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> Out<Option<wire::ScanReport>> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_parent(&window)
+        .pick_folder(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Some(dir) = rx.await.ok().flatten() else {
+        return Ok(None);
+    };
+    let dir = dir.into_path().map_err(|e| e.to_string())?;
+    crate::clients::blocking(move || Some(scan_sources(tw_scan::sources::minimax_project(&dir))))
+        .await
 }
 
 /// MCP 页打开时扫的那一遍。**读文件放在阻塞线程上**：几十个文件，配置位置还可能换到了一个

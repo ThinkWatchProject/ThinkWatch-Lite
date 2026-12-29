@@ -1861,7 +1861,15 @@ fn model_specs_are_written_read_back_and_restored() {
         models: vec![card("claude-sonnet"), ModelCard::named("gpt-5")],
         ..gw()
     };
-    for (id, before) in [("pi", PI), ("omp", OMP), ("opencode", "{}\n")] {
+    for (id, before) in [
+        ("pi", PI),
+        ("omp", OMP),
+        ("opencode", "{}\n"),
+        (
+            "minimax-code",
+            "defaultModel: minimax/original\ncustom_provider:\n  other:\n    name: Other\n",
+        ),
+    ] {
         let b = bed(id, before);
         let c = client(id);
         let p = plan_adopt(&c, &b.home, &g, &Around::default()).unwrap();
@@ -1870,6 +1878,7 @@ fn model_specs_are_written_read_back_and_restored() {
         let field = match id {
             "opencode" => "\"context\": 200000",
             "pi" => "\"contextWindow\": 200000",
+            "minimax-code" => "context: 200000",
             _ => "contextWindow: 200000",
         };
         assert!(after.contains(field), "{id}: {after}");
@@ -2539,4 +2548,72 @@ fn a_hermes_model_written_as_a_plain_string_is_refused_without_a_change() {
     let e = plan_adopt(&c, &b.home, &gw(), &Around::default()).unwrap_err();
     assert_eq!(e.msg().code, "adopt.plan.parse_failed", "{e}");
     assert_eq!(read(&hermes_path(&b.home)), old);
+}
+
+#[test]
+fn minimax_single_bare_model_flow_maps_and_sync_round_trip() {
+    let c = client("minimax-code");
+    for seed in [
+        "",
+        "{}\n",
+        "custom_provider: {} # keep\n",
+        "defaultModel: minimax/original\ncustom_provider: {other: {enabled: false}}\n",
+        "# mine\ndefaultModel: minimax/original\n",
+    ] {
+        let b = bed(c.id, seed);
+        let mut g = gw();
+        for models in [
+            vec![ModelCard::named("vendor/m:1")],
+            gw().models,
+            vec![ModelCard::named("gpt-5")],
+            vec![],
+        ] {
+            g.models = models;
+            let p = plan_adopt(&c, &b.home, &g, &Around::default()).unwrap();
+            apply(&c, &p, &b.backups).unwrap();
+            let text = read(&c.config_path(&b.home));
+            assert!(!c.config_needs_update(&text), "{text}");
+            assert_eq!(c.models_in(&text).unwrap(), g.models);
+            assert!(
+                plan_adopt(&c, &b.home, &g, &Around::default())
+                    .unwrap()
+                    .is_noop(),
+                "{text}"
+            );
+        }
+        let r = plan_restore(&c, &b.home).unwrap();
+        apply_restore(&c, &r, &b.backups).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(c.config_path(&b.home))
+                .ok()
+                .as_deref(),
+            (!seed.is_empty()).then_some(seed)
+        );
+    }
+}
+
+#[test]
+fn minimax_preserves_others_and_refuses_a_foreign_provider() {
+    let c = client("minimax-code");
+    let seed = "custom_provider:\n  thinkwatch:\n    enabled: false\n";
+    let b = bed(c.id, seed);
+    assert!(matches!(
+        plan_adopt(&c, &b.home, &gw(), &Around::default()),
+        Err(tw_adopt::plan::PlanError::MiniMaxProviderExists)
+    ));
+    assert_eq!(read(&c.config_path(&b.home)), seed);
+    let b = bed(c.id, "defaultModel: minimax/a\n");
+    let p = plan_adopt(&c, &b.home, &gw(), &Around::default()).unwrap();
+    apply(&c, &p, &b.backups).unwrap();
+    let path = c.config_path(&b.home);
+    let updated =
+        read(&path).replace("enabled: true", "enabled: false") + "  personal:\n    enabled: true\n";
+    assert!(c.config_needs_update(&updated));
+    std::fs::write(&path, updated).unwrap();
+    let r = plan_restore(&c, &b.home).unwrap();
+    apply_restore(&c, &r, &b.backups).unwrap();
+    assert_eq!(
+        read(&path),
+        "defaultModel: minimax/a\ncustom_provider:\n  personal:\n    enabled: true\n"
+    );
 }

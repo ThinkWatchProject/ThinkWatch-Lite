@@ -58,6 +58,8 @@ pub enum Loc {
     /// 相对 Hermes Agent 的家目录：`$HERMES_HOME`，没设就是 `~/.hermes`（Windows 上是
     /// `%LOCALAPPDATA%\hermes`）。这是它的默认 profile，别的 profile 在 `profiles/<名>/` 下
     HermesHome(&'static str),
+    /// mcode's data directory is separate from the CLI installation directory.
+    MiniMaxHome(&'static str),
 }
 
 impl Loc {
@@ -101,6 +103,21 @@ impl Loc {
             Loc::GrokHome(rel) => under(&env_dir(own("GROK_HOME"), home, ".grok", false), rel),
             // Qwen Code 的 `Storage.getGlobalQwenDir()`
             Loc::QwenHome(rel) => under(&env_dir(own("QWEN_HOME"), home, ".qwen", true), rel),
+            Loc::MiniMaxHome(rel) => {
+                let dir = ["MINIMAX_DATA_DIR", "MAVIS_DATA_DIR"]
+                    .into_iter()
+                    .filter_map(own)
+                    .map(|v| PathBuf::from(v.to_string_lossy().trim()))
+                    .find(|p| p.is_absolute());
+                let profile = own("MINIMAX_PROFILE").and_then(|s| s.into_string().ok());
+                let base = dir.unwrap_or_else(|| match profile.as_deref() {
+                    Some(name) if name != "default" && valid_minimax_profile(name) => {
+                        home.join(format!(".minimax-{name}"))
+                    }
+                    _ => home.join(".minimax"),
+                });
+                under(&base, rel)
+            }
             Loc::HermesHome(rel) => {
                 // Hermes 的 `_get_platform_default_hermes_home()`：Windows 上在本机的
                 // AppData 下（和 Zed 一样按相对 home 算，见文件开头），别处是 `~/.hermes`；
@@ -129,6 +146,7 @@ impl Loc {
             | Loc::DshHome(_)
             | Loc::GrokHome(_)
             | Loc::QwenHome(_)
+            | Loc::MiniMaxHome(_)
             | Loc::HermesHome(_) => None,
         }
     }
@@ -279,6 +297,26 @@ pub fn dsh_desktop_app(home: &Path) -> Option<PathBuf> {
         ));
     }
     at.into_iter().find(|p| p.exists())
+}
+
+pub const MINIMAX_DIR: Loc = Loc::MiniMaxHome("");
+pub const MINIMAX_CONFIG: Loc = Loc::MiniMaxHome("config.yaml");
+pub const MINIMAX_MCP: Loc = Loc::MiniMaxHome("mcp.json");
+
+// mcode packages/tui/src/runtime/profile.ts: never let a profile escape HOME.
+pub(crate) fn valid_minimax_profile(s: &str) -> bool {
+    let device = s.split('.').next().unwrap_or_default().to_ascii_lowercase();
+    s.len() <= 64
+        && s.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+        && !s.contains("..")
+        && !s.ends_with('.')
+        && !matches!(device.as_str(), "con" | "prn" | "aux" | "nul")
+        && !matches!(
+            device.as_bytes(),
+            [b'c', b'o', b'm', b'1'..=b'9'] | [b'l', b'p', b't', b'1'..=b'9']
+        )
 }
 
 /// Pi（`pi`）的配置目录。

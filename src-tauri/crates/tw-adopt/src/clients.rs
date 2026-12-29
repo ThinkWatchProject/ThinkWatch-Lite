@@ -599,6 +599,31 @@ pub fn adoptable() -> Vec<Client> {
             config_beats_env: false,
             custom_config: None,
         },
+        Client {
+            id: "minimax-code",
+            name: "MiniMax Code",
+            config: &[crate::paths::MINIMAX_CONFIG],
+            format: Format::Yaml,
+            takes_effect: TakesEffect::OnRestart,
+            shadowed_by: &[],
+            costs: &[(
+                code!("adopt.cost.minimax_code.default_model"),
+                "The default model stays as it is. Choose ThinkWatch or run mcode -m thinkwatch/<model-id>. Only the profile shown here is changed. For --profile, select its config.yaml first. Agent features may still require MiniMax sign-in.",
+            )],
+            verified: Verified::Measured,
+            marker: &[
+                crate::paths::MINIMAX_DIR,
+                Loc::Home(".minimax-code/bin/mcode"),
+                Loc::Home(".minimax-code/bin/mcode.cmd"),
+            ],
+            process: &["mcode"],
+            env_vars: &[],
+            key_elsewhere: None,
+            writes_models: true,
+            reloads: false,
+            config_beats_env: false,
+            custom_config: None,
+        },
         // oh-my-pi（`omp`，can1357/oh-my-pi），Pi 的分支：同样的 provider 写法，换成了
         // YAML 的 `models.yml`，而且必须写明 `auth: apiKey`（见 `crate::pi::edits`）。
         //
@@ -1156,6 +1181,7 @@ pub fn edits(client: &Client, gw: &Gateway) -> Vec<Edit> {
         ],
         // 一个自己的 provider 加上模型清单，每个模型挑它本家的 API。见 `crate::pi`
         "pi" => crate::pi::edits(gw, crate::pi::Flavor::Pi),
+        "minimax-code" => crate::minimax::edits(gw),
         "omp" => crate::pi::edits(gw, crate::pi::Flavor::Omp),
         // 每个模型一张表。手动配置那一页要照着写：网关还一个模型都没列出来时，拿一个
         // 占位的模型名写出一张样子给人看；接管只写真有的模型，见 [`edits_for`]
@@ -1376,6 +1402,9 @@ impl Client {
     /// Check the current connection contract, independently of model lists or
     /// the Lite version that wrote the file. Detection never changes the file.
     pub fn config_needs_update(&self, text: &str) -> bool {
+        if self.id == "minimax-code" {
+            return crate::minimax::needs_update(text);
+        }
         if self.id != "codex" {
             return false;
         }
@@ -1418,6 +1447,7 @@ impl Client {
     pub fn models_in(&self, text: &str) -> Option<Vec<ModelCard>> {
         match self.id {
             "opencode" => crate::opencode::models_in(text),
+            "minimax-code" => crate::minimax::models_in(text),
             "grok-build" => crate::grok::models_in(text),
             "qwen-code" => crate::qwen::models_in(text),
             id => crate::pi::models_in(text, crate::pi::Flavor::of(id)?),

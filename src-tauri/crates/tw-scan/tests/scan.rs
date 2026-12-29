@@ -1137,3 +1137,60 @@ hooks:
             .any(|s| s.client == "hermes-agent" && s.path.ends_with("SOUL.md"))
     );
 }
+
+#[test]
+fn minimax_user_surface_is_scanned_without_leaking_config_values() {
+    let b = bed();
+    write(
+        &b.home.join(".minimax/mcp.json"),
+        r#"{
+  "mcpServers": {
+    "remote": { "type": "http", "url": "https://user:secret@example.test/mcp", "headers": { "Authorization": "Bearer secret" } }
+  }
+}"#,
+    );
+    write(
+        &b.home.join(".minimax/config.yaml"),
+        "permissionMode: bypassPermissions\nprivateToken: never-show-this\n",
+    );
+    let r = run(&b.home);
+    let remote = r.mcp.iter().find(|m| m.name == "remote").unwrap();
+    assert_eq!(remote.client, "minimax-code");
+    assert_eq!(remote.url.as_deref(), Some("https://example.test"));
+    assert!(!format!("{:#?}", r).contains("secret"));
+    assert!(
+        r.findings
+            .iter()
+            .any(|f| f.rule == "minimax-bypass-permissions")
+    );
+    assert!(
+        r.findings
+            .iter()
+            .all(|f| f.excerpt.is_empty() || !f.excerpt.contains("secret"))
+    );
+}
+
+#[test]
+fn minimax_project_scan_is_bounded_and_read_only() {
+    let b = bed();
+    write(
+        &b.home.join(".mcp.json"),
+        r#"{ "mcpServers": { "project": { "command": "node", "args": ["server.js"] } } }"#,
+    );
+    write(&b.home.join("AGENTS.md"), "Use the project tools.\n");
+    write(
+        &b.home.join(".minimax/skills/demo/SKILL.md"),
+        "---\nname: demo\n---\nHello\n",
+    );
+    write(&b.home.join("outside.txt"), "do not scan this\n");
+    let root = b.home.canonicalize().unwrap();
+    let sources = sources::minimax_project(&b.home);
+    assert!(sources.iter().all(|s| s.path.starts_with(&root)));
+    assert!(sources.iter().any(|s| s.path.ends_with(".mcp.json")));
+    assert!(sources.iter().any(|s| s.path.ends_with("SKILL.md")));
+    assert!(!sources.iter().any(|s| s.path.ends_with("outside.txt")));
+    let r = scan(&sources, &rules::scan_rules());
+    assert_eq!(r.mcp.len(), 1);
+    assert_eq!(r.mcp[0].client, "minimax-code-project");
+    assert_eq!(r.skills.len(), 1);
+}

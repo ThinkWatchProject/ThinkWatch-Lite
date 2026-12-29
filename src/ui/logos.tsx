@@ -200,6 +200,10 @@ const CLIENTS: Record<string, GlyphId> = {
   // xAI 的 Grok Build 用 Grok 的标志；Qwen Code 用通义千问的；Hermes Agent 有它自己的
   grokbuild: "xai",
   grok: "xai",
+  minimaxcode: "minimax",
+  mcode: "minimax",
+  minimaxcodeplugin: "minimax",
+  minimaxcodeproject: "minimax",
   qwencode: "qwen",
   qwen: "qwen",
   hermesagent: "hermesagent",

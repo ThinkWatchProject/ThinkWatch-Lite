@@ -52,7 +52,7 @@ before the client runs them.
 ## Highlights
 
 - **Connect once, switch freely.** Claude Code, Claude Desktop, Codex,
-  opencode, Pi, oh-my-pi, Grok Build, Qwen Code, Hermes Agent, Zed, Aider and
+  opencode, Pi, MiniMax Code, oh-my-pi, Grok Build, Qwen Code, Hermes Agent, Zed, Aider and
   DeepSeek Harness are pointed at the gateway in one step, with the change
   previewed, the original file backed up and a restore always available;
   Cursor, Continue and Antigravity CLI come with instructions. Switching
@@ -76,10 +76,12 @@ before the client runs them.
   serving the same model: answers naming a different model, reported input well
   above or below theirs and low prompt-cache reads are marked on its row in the
   upstream list, with the evidence and sample sizes on hover.
-- **MCP servers, skills and hooks, scanned.** The MCP servers of thirteen
-  clients side by side, with third-party servers marked, and a scan of client
-  configuration, skills, hooks and project instructions for hidden characters,
-  prompt injection, dangerous commands and overly broad permissions.
+- **MCP servers, skills and hooks, scanned.** The MCP servers of fourteen
+  clients side by side, with third-party servers marked. MiniMax Code can be
+  managed directly with a previewed add/edit flow, and a chosen project can be
+  scanned without writing to it; client configuration, skills, hooks and project
+  instructions are checked for hidden characters, prompt injection, dangerous
+  commands and overly broad permissions.
 - **Every request traceable.** The rule a request matched, each upstream it
   tried, any conversion between API formats and how its cost was calculated;
   a finished request can be replayed against another upstream and compared

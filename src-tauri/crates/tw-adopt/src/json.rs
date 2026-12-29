@@ -445,6 +445,36 @@ pub fn get(text: &str, path: &[&str]) -> Result<Option<Val>, JErr> {
     Ok(value(text)?.get(path).cloned())
 }
 
+/// Mask whole JSON values by source range, including short, escaped and nested
+/// credentials. Never fall back to showing raw text on a parse error.
+pub fn mask_fields(text: &str, keys: &[&str], mask: &str) -> String {
+    fn visit(n: &Node, keys: &[&str], out: &mut String, mask: &str) {
+        match &n.body {
+            Body::Obj(ms) => {
+                for m in ms.iter().rev() {
+                    if keys.contains(&m.key.as_str()) {
+                        out.replace_range(m.val.span.clone(), mask);
+                    } else {
+                        visit(&m.val, keys, out, mask);
+                    }
+                }
+            }
+            Body::Arr(es) => {
+                for e in es.iter().rev() {
+                    visit(e, keys, out, mask);
+                }
+            }
+            _ => (),
+        }
+    }
+    let Ok(n) = parse(text) else {
+        return mask.to_string();
+    };
+    let mut out = text.to_string();
+    visit(&n, keys, &mut out, &escape(mask));
+    out
+}
+
 // ---------------------------------------------------------------- 生成
 
 fn escape(s: &str) -> String {
@@ -465,6 +495,11 @@ fn escape(s: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// A JSON value is also valid flow YAML. The renderer escapes newlines in strings.
+pub(crate) fn inline(v: &Val) -> String {
+    render(v, "", "").replace('\n', "")
 }
 
 fn render(v: &Val, base: &str, unit: &str) -> String {

@@ -1,4 +1,4 @@
-import { CheckIcon, CircleIcon, MinusIcon, PlugIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { CheckIcon, CircleIcon, MinusIcon, PlugIcon, PlusIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
 import { Badge } from "@/ui/badge";
 import { Banner } from "@/ui/banner";
 import { Button } from "@/ui/button";
@@ -16,8 +16,12 @@ import { useText } from "@/i18n";
 import { commonText } from "@/i18n/common.i18n";
 import { coreText, errorText } from "@/i18n/core.i18n";
 import { Diff } from "@/clients/PlanDialog";
+import { Input } from "@/ui/input";
+import { Textarea } from "@/ui/textarea";
+import { SelectField, SelectOption } from "@/ui/select-field";
 import { ROW_FOCUS, rowNav, stop } from "@/security/rows";
 import type { McpOpRequest, McpTargetView, McpView, PlanView } from "@/types";
+import { useState } from "react";
 import { mcpText } from "./McpPage.i18n";
 import { shortPath } from "./parts";
 
@@ -41,6 +45,7 @@ export function Matrix({
   onOpen,
   onRescan,
   onMove,
+  onManageMinimax,
 }: {
   mcp: McpView[];
   conflicting: string[];
@@ -54,6 +59,7 @@ export function Matrix({
   onRescan: () => void;
   /** 更改一个客户端的配置位置（列头的右键菜单） */
   onMove: (client: string) => void;
+  onManageMinimax: () => void;
 }) {
   const t = useText(mcpText);
   // 列 = 这台电脑上有的客户端 ∪ 已经配了东西的（配了东西就一定有）
@@ -116,6 +122,15 @@ export function Matrix({
 
   return (
     <div className="flex flex-col gap-3">
+      {targets.some((x) => x.client === "minimax-code" && x.present) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="tw-label text-muted-foreground">{t.minimaxNote}</p>
+          <Button size="sm" variant="outline" disabled={busy} onClick={onManageMinimax}>
+            <Settings2Icon />
+            {t.manageMinimax}
+          </Button>
+        </div>
+      )}
       {/* 服务器一列至少留 220px：客户端多、窗口窄时横向滚，而不是把名字挤没 */}
       <Table className="table-fixed" style={{ minWidth: 220 + 36 + clients.length * 120 }}>
         <colgroup>
@@ -427,6 +442,76 @@ export function ServerDialog({
  * **和接管走同一条纪律**：字段级合并、写前全文备份、展示改动让用户确认。
  * 往客户端配置里写东西，风险和接管完全一样。写失败时对话框留着，原因写在里面。
  */
+export function MiniMaxDialog({
+  servers,
+  onAsk,
+  onClose,
+}: {
+  servers: string[];
+  onAsk: (req: McpOpRequest) => Promise<boolean | undefined>;
+  onClose: () => void;
+}) {
+  const t = useText(mcpText);
+  const common = useText(commonText);
+  const [mode, setMode] = useState<"add" | "edit">(servers.length > 0 ? "edit" : "add");
+  const [name, setName] = useState(servers[0] ?? "");
+  const [patch, setPatch] = useState('{\n  "command": "",\n  "args": []\n}');
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    const server = name.trim();
+    let value: unknown;
+    try {
+      value = JSON.parse(patch);
+    } catch {
+      setError(t.minimaxInvalidJson);
+      return;
+    }
+    if (!server || value === null || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length === 0) {
+      setError(t.minimaxInvalidJson);
+      return;
+    }
+    setError(null);
+    const ok = await onAsk({ op: mode, name: server, from: null, to: "minimax-code", patch });
+    if (ok) onClose();
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{t.manageMinimax}</DialogTitle>
+          <DialogDescription>{t.minimaxDescription}</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          <div className="flex gap-2">
+            <Button size="sm" variant={mode === "add" ? "secondary" : "outline"} onClick={() => setMode("add")}>
+              {t.minimaxAdd}
+            </Button>
+            <Button size="sm" variant={mode === "edit" ? "secondary" : "outline"} disabled={servers.length === 0} onClick={() => setMode("edit")}>
+              {common.edit}
+            </Button>
+          </div>
+          {mode === "edit" ? (
+            <SelectField value={name} onValueChange={setName} className="w-full">
+              {servers.map((server) => <SelectOption key={server} value={server}>{server}</SelectOption>)}
+            </SelectField>
+          ) : (
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.minimaxNamePlaceholder} autoFocus />
+          )}
+          <Textarea value={patch} onChange={(e) => setPatch(e.target.value)} rows={10} spellCheck={false} className="font-mono" aria-invalid={error != null} />
+          <p className="tw-label text-muted-foreground">{t.minimaxPatchNote}</p>
+          {error && <p className="tw-label text-destructive">{error}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>{common.cancel}</Button>
+          <Button onClick={() => void submit()}>{t.minimaxPreview}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function McpConfirm({
   plan,
   req,
@@ -454,7 +539,11 @@ export function McpConfirm({
       <DialogContent className="max-h-[80vh] overflow-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {req.op === "copy" ? t.copyTitle(req.name, nameOf(req.to)) : t.removeTitle(req.name, nameOf(req.to))}
+            {req.op === "copy"
+              ? t.copyTitle(req.name, nameOf(req.to))
+              : req.op === "remove"
+                ? t.removeTitle(req.name, nameOf(req.to))
+                : t.minimaxChangeTitle(req.name, req.op === "add")}
           </DialogTitle>
           <DialogDescription>
             {t.modifies} <code className="font-mono text-foreground">{plan.path}</code>

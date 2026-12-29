@@ -320,7 +320,20 @@ fn server(src: &Source, name: String, cfg: &Val) -> McpServer {
         // `httpUrl`
         url: s(cfg, "url")
             .or_else(|| s(cfg, "serverUrl"))
-            .or_else(|| s(cfg, "httpUrl")),
+            .or_else(|| s(cfg, "httpUrl"))
+            .map(|url| {
+                if !src.client.starts_with("minimax-code") {
+                    return url;
+                }
+                let Some((scheme, rest)) = url.split_once("://") else {
+                    return "«hidden»".into();
+                };
+                let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+                format!(
+                    "{scheme}://{}",
+                    authority.rsplit('@').next().unwrap_or_default()
+                )
+            }),
         // **只取键名，不取值。**值里常常就是密钥本身
         env_keys: match obj(cfg, "env") {
             Some(e) => e.iter().map(|(k, _)| k.clone()).collect(),
@@ -445,10 +458,10 @@ fn commands_under(v: &Val, out: &mut Vec<String>) {
     match v {
         Val::Obj(ms) => {
             for (k, x) in ms {
-                if k == "command"
-                    && let Some(c) = x.as_str()
-                {
-                    out.push(c.to_string());
+                if matches!(k.as_str(), "command" | "commandWindows") {
+                    if let Some(c) = x.as_str() {
+                        out.push(c.to_string());
+                    }
                 } else {
                     commands_under(x, out);
                 }
@@ -752,12 +765,27 @@ pub fn scan(sources: &[Source], rules: &Rules) -> Report {
             continue;
         };
 
+        let minimax = src.client.starts_with("minimax-code");
+        let private = minimax && matches!(src.kind, sources::Kind::Hooks | sources::Kind::Mcp);
+        let first = r.findings.len();
         // 一、藏起来的东西。**每一份都扫**，配置文件也不例外
         r.findings.extend(hidden_findings(src, &text));
 
         // 二、结构化的那几类：MCP、hooks、skill
         let parsed = parse_any(src, &text);
+        if private && parsed.is_none() {
+            r.unreadable.push(src.path.display().to_string());
+        }
         if let Some(v) = &parsed {
+            if minimax && s(v, "permissionMode").as_deref() == Some("bypassPermissions") {
+                r.findings.push(Finding {
+                    level:Level::High,rule:"minimax-bypass-permissions".into(),kind:src.kind,client:src.client.into(),path:src.path.clone(),
+                    line:line_of(&text,"permissionMode").0,
+                    title:msg!("scan.minimax.permissions" => "MiniMax Code bypasses permission checks"),
+                    detail:msg!("scan.minimax.permissions.detail" => "Review permissionMode before running tools in this profile."),
+                    excerpt:String::new(),subject:"permissionMode".into(),
+                });
+            }
             if src.kind == sources::Kind::Mcp {
                 let listed = mcp_from(src, v);
                 // 按项目配的只进发现（见 `project_mcp`）
@@ -903,6 +931,13 @@ pub fn scan(sources: &[Source], rules: &Rules) -> Report {
                     excerpt,
                     subject,
                 });
+            }
+        }
+        // One line can include a command and a sibling's unquoted key. Do not
+        // forward raw configuration snippets to notifications or the webview.
+        if private {
+            for finding in &mut r.findings[first..] {
+                finding.excerpt.clear();
             }
         }
     }

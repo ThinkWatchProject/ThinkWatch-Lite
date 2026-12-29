@@ -35,6 +35,7 @@ describe("上游和客户端的标志", () => {
     expect(clientGlyph("gemini-cli")).toBeNull();
     expect(clientGlyph("zed-editor")).toBe("zed");
     expect(clientGlyph("aider")).toBeNull();
+    for (const alias of ["MiniMax Code", "minimax-code", "mcode"]) expect(clientGlyph(alias)).toBe("minimax");
     expect(clientGlyph("pi")).toBe("pi");
     expect(clientGlyph("Pi")).toBe("pi");
     // 分支不借用 Pi 的标志
