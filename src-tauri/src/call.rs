@@ -140,6 +140,11 @@ webview_endpoints![
     UpstreamHealth,
     // 价目表
     Pricing,
+    ModelData,
+    RefreshModelData,
+    Fingerprint,
+    FingerprintQuote,
+    FingerprintRun,
     RefreshPricing,
     SetPricingAutoUpdate,
     QueryPrice,

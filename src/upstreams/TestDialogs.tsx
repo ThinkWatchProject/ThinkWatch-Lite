@@ -1,5 +1,9 @@
+import { call } from "@/control";
+import { FingerprintForm, Ranking } from "./ModelData";
+import { modelDataText } from "./ModelData.i18n";
+import { runFingerprintSuite, type Trial } from "./fingerprint";
 import { Label } from "@/ui/label";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIcon, ZapIcon } from "lucide-react";
 import { ms } from "@/format";
 import { Button } from "@/ui/button";
@@ -238,16 +242,18 @@ export function LinkTestDialog({
 }
 
 /**
- * 推理测速：向所选上游各发送一次推理请求，测量首 token 时间。
+ * 模型测试：测速每家发一次请求，自动指纹每家发三次，粘贴分析不调用上游。
  *
  * **按量计费。**开始之前必须先把费用预估摆出来 —— 预估和执行是两个接口，
  * 中间隔着用户点下「开始测速」。
  */
-export function SpeedTestDialog({
+export function ModelTestDialog({
+  fingerprint,
   ov,
   preselect,
   onClose,
 }: {
+  fingerprint?: boolean;
   ov: Overview;
   /** 从某一行打开时只勾选那一家；从页头打开时勾选全部启用的上游 */
   preselect: string | null;
@@ -255,6 +261,21 @@ export function SpeedTestDialog({
 }) {
   const t = useText(testDialogsText);
   const common = useText(commonText);
+  const labels = useText(modelDataText);
+  const [mode, setMode] = useState<"speed" | "live" | "manual">(fingerprint ? "live" : "speed");
+  const live = mode === "live";
+  const calls = live ? 3 : 1;
+  const requestQuote = live
+    ? (model: string, providers: string[]) => call("FingerprintQuote", {model, providers})
+    : api.speedQuote;
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
+  const [trials, setTrials] = useState<Trial[]>([]);
+  const firstTrial = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (trials.length === 1) firstTrial.current?.scrollIntoView({ block: "nearest" });
+  }, [trials.length]);
+  const [progress, setProgress] = useState("");
   const [model, setModel] = useState("");
   const [chosen, setChosen] = useState<Set<string>>(
     () => new Set(preselect ? [preselect] : ov.providers.filter((p) => !p.disabled).map((p) => p.name)),
@@ -288,18 +309,19 @@ export function SpeedTestDialog({
 
   // 报价覆盖全部上游：列表里每一家都要说清会不会被测、要花多少
   useEffect(() => {
-    if (!model) return;
+    setQuote(null);
+    setError(null);
+    if (!model || mode === "manual") return;
     let alive = true;
     setQuoting(true);
-    api
-      .speedQuote(model, [])
+    requestQuote(model, [])
       .then((q) => alive && setQuote(q))
       .catch((e) => alive && setError(errorText(e)))
       .finally(() => alive && setQuoting(false));
     return () => {
       alive = false;
     };
-  }, [model]);
+  }, [model, mode]);
 
   const items = useMemo(() => quote?.items ?? [], [quote]);
   const runnable = items.filter((i) => chosen.has(i.provider) && !i.skipped);
@@ -307,29 +329,41 @@ export function SpeedTestDialog({
   const [selectedQuote, setSelectedQuote] = useState<SpeedQuote | null>(null);
   const runnableKey = runnable.map((i) => i.provider).join("\n");
   useEffect(() => {
-    if (!model || runnable.length === 0) {
-      setSelectedQuote(null);
+    setSelectedQuote(null);
+    if (!model || runnable.length === 0 || mode === "manual") {
+      return;
+    }
+    if (items.every((i) => i.skipped || chosen.has(i.provider))) {
+      setSelectedQuote(quote);
       return;
     }
     let alive = true;
-    api
-      .speedQuote(
-        model,
-        runnable.map((i) => i.provider),
-      )
+    requestQuote(model, runnable.map((i) => i.provider))
       .then((q) => alive && setSelectedQuote(q))
-      .catch(() => alive && setSelectedQuote(null));
+      .catch((e) => alive && setError(errorText(e)));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, runnableKey]);
+  }, [model, runnableKey, mode, quote, chosen]);
 
   async function run() {
     setRunning(true);
     setError(null);
     try {
-      setResults(await api.speedRun(model, runnable.map((i) => i.provider)));
+      const providers = runnable.map((i) => i.provider);
+      if (live) {
+        const controller = new AbortController();
+        abort.current = controller;
+        setTrials([]);
+        await runFingerprintSuite(model, providers, controller.signal,
+          (name, index) => setProgress(name + " · " + index + "/" + providers.length * calls),
+          (trial) => setTrials((rows) => [...rows, trial]), labels.failed);
+        if (controller.signal.aborted) setProgress(labels.stopped);
+        else setProgress("");
+      } else {
+        setResults(await api.speedRun(model, providers));
+      }
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -337,15 +371,35 @@ export function SpeedTestDialog({
     }
   }
 
+  function resetResults() {
+    setResults(null);
+    setTrials([]);
+    setProgress("");
+    setSelectedQuote(null);
+    setError(null);
+  }
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => { if (!open) { abort.current?.abort(); onClose(); } }}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-4 sm:max-w-[640px]">
         <DialogHeader>
-          <DialogTitle className="tw-title">{t.speed.title}</DialogTitle>
-          <DialogDescription>{t.speed.desc}</DialogDescription>
+          <DialogTitle className="tw-title">{labels.modelTest}</DialogTitle>
+          <DialogDescription>{mode === "manual" ? labels.guide : live ? labels.liveGuide : t.speed.desc}</DialogDescription>
         </DialogHeader>
 
+        <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label={labels.modelTest}>
+          {(["speed", "live", "manual"] as const).map((value) => (
+            <Button key={value} className="flex-1" variant={value === mode ? "outline" : "ghost"}
+              size="sm" disabled={running} aria-pressed={mode === value}
+              onClick={() => { if (value !== mode) { resetResults(); setQuote(null); setMode(value); } }}>
+              {value === "speed" ? t.speed.title : value === "live" ? labels.liveTab : labels.manual}
+            </Button>
+          ))}
+        </div>
         <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
+          <div hidden={mode !== "manual"}><FingerprintForm /></div>
+          {mode !== "manual" && <>
+
           <FormItem label={t.speed.model} htmlFor="speed-model">
             {models == null ? (
               <Skeleton role="status" aria-label={t.speed.loadingModels} className="h-8 w-full rounded-lg" />
@@ -354,11 +408,13 @@ export function SpeedTestDialog({
             ) : (
               <SelectField
                 id="speed-model"
+                disabled={running}
                 className="w-full font-mono"
                 value={model}
                 onValueChange={(nextValue) => {
                   setModel(nextValue);
-                  setResults(null);
+                  setQuote(null);
+                  resetResults();
                 }}
               >
                 {models.map((m) => (
@@ -382,15 +438,16 @@ export function SpeedTestDialog({
                   >
                     <Checkbox
                       checked={chosen.has(p.name) && !skipped}
-                      disabled={!!skipped}
-                      onCheckedChange={(v) =>
+                      disabled={running || !!skipped}
+                      onCheckedChange={(v) => {
+                        resetResults();
                         setChosen((s) => {
                           const n = new Set(s);
                           if (v === true) n.add(p.name);
                           else n.delete(p.name);
                           return n;
-                        })
-                      }
+                        });
+                      }}
                     />
                     <VendorTile name={p.name} baseUrl={p.base_url} protocol={p.protocol} size="sm" />
                     <span className="font-mono">{p.name}</span>
@@ -431,15 +488,15 @@ export function SpeedTestDialog({
                       <TableCell>
                         <UpstreamName ov={ov} name={i.provider} />
                       </TableCell>
-                      <TableCell className="text-right tw-num">{i.input_tokens}</TableCell>
+                      <TableCell className="text-right tw-num">{i.input_tokens * calls}</TableCell>
                       <TableCell className="text-right tw-num">
-                        {i.max_output_tokens ?? (
+                        {i.max_output_tokens != null ? i.max_output_tokens * calls : (
                           <span className="text-muted-foreground">{t.speed.noLimit}</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right tw-num">
                         {i.cost_micros != null ? (
-                          usd(i.cost_micros)
+                          usd(i.cost_micros * calls)
                         ) : (
                           // 上限报不出来的那种上游（ChatGPT 账号）不是「未定价」，
                           // 是回答有多长由模型决定
@@ -459,7 +516,7 @@ export function SpeedTestDialog({
                       <TableCell />
                       <TableCell className="text-right font-medium tw-num">
                         {selectedQuote?.total_micros != null
-                          ? usd(selectedQuote.total_micros)
+                          ? usd(selectedQuote.total_micros * calls)
                           : t.speed.totalUncalculable}
                       </TableCell>
                     </TableRow>
@@ -512,20 +569,43 @@ export function SpeedTestDialog({
               </Boxed>
             </div>
           )}
+          {live && trials.map((trial, index) => (
+            <div ref={index === 0 ? firstTrial : undefined} key={trial.provider} className="space-y-1">
+              <UpstreamName ov={ov} name={trial.provider} />
+              {trial.report && <Ranking result={trial.report} />}
+              {trial.error && <p role="alert" className="text-sm text-destructive">{trial.error}</p>}
+            </div>
+          ))}
+          {live && <Note>{labels.note}</Note>}
+          </>}
         </div>
 
         <DialogError error={error} />
-
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            {results ? common.close : common.cancel}
-          </Button>
-          {/* 报价在路上时不让开始：那时屏幕上的合计还是上一个模型、上一组上游的 */}
-          <Button onClick={run} pending={running} disabled={runnable.length === 0 || !model || quoting}>
-            {!running && <ZapIcon />}
-            {results ? t.speed.again : t.speed.start}
-          </Button>
-        </DialogFooter>
+        {mode !== "manual" && (
+          <DialogFooter>
+            {live && !progress && selectedQuote && (
+              <span className="mr-auto self-center tw-label">
+                {t.speed.estimate} · {selectedQuote.total_micros == null
+                  ? t.speed.totalUncalculable
+                  : usd(selectedQuote.total_micros * calls)}
+              </span>
+            )}
+            {live && progress && <span role="status" className="mr-auto self-center tw-label">{progress}</span>}
+            {running && live ? (
+              <Button variant="outline" onClick={() => { abort.current?.abort(); setProgress(labels.stopped); }}>
+                {labels.stop}
+              </Button>
+            ) : (
+              <Button variant="outline" onClick={onClose}>
+                {results || trials.length ? common.close : common.cancel}
+              </Button>
+            )}
+            <Button onClick={run} pending={running} disabled={!selectedQuote || runnable.length === 0 || !model || quoting}>
+              {!running && <ZapIcon />}
+              {live ? labels.start + " · " + runnable.length * calls : results ? t.speed.again : t.speed.start}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

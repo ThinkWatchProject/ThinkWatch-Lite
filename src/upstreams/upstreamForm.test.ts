@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { setLang } from "@/i18n";
 import type { ProviderView } from "@/types";
-import { serviceOf } from "./presets";
+import { accountKind, serviceOf } from "./presets";
 import {
   applyPreset,
   authModeOf,
@@ -308,7 +308,12 @@ describe("认证方式与站点", () => {
     expect(opts("openai")).toEqual(["key", "account"]);
     expect(opts("zai")).toEqual(["key", "account"]);
     expect(opts("bedrock")).toEqual(["key", "aws-keys", "aws-profile"]);
-    expect(opts("anthropic")).toEqual(["key"]);
+    expect(accountKind("openai")).toBe("chatgpt");
+    expect(accountKind("zai")).toBe("zai");
+    expect(accountKind("anthropic")).toBeNull();
+    for (const id of ["anthropic", "gemini", "deepseek", "openrouter", "azure"]) {
+      expect(opts(id)).toEqual(["key"]);
+    }
     expect(opts("ollama")).toEqual(["key"]);
     expect(opts("custom")).toEqual(["key", "oauth"]);
     // 中转平台和企业网关只有 API 密钥：认证方式那一行不出现

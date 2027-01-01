@@ -129,6 +129,10 @@ Warnings are errors. The toolchain is `stable`, so a newer stable than
 your local one can surface lints you cannot see — `rustup update stable`
 before blaming CI.
 
+Linux runs the full Rust suite. The macOS and Windows jobs omit only
+pure import-link, menu model, plugin text and JSON/TOML/YAML parser tests listed in
+`NATIVE_TESTS` in the CI workflow. Keep native behavior outside that list.
+
 ## Translating protection rules
 
 When updating the Core pin, update `src/i18n/guard.zh.json` for any
@@ -182,7 +186,13 @@ asset. Before publishing Lite, the workflow checks all five recorded Core
 input hashes against the stable release. A different hash requires rebuilding
 the affected package. Waiting is limited to 40 minutes per step.
 
-The default branch warms release dependencies for all five native targets.
+Release PRs run the full suite. On branch pushes and syncs back to `dev`,
+CI can reuse a successful PR from this repository from the last 24 hours
+if the actual PR merge tree matches. Missing evidence or a changed tree
+runs fresh checks. A manual CI run forces a full check and cache refresh.
+
+After a successful release of the current `main` commit, a separate workflow
+warms all five native targets for the next release. It can also run manually.
 Tags and PRs read the caches. Cache misses fall back to a cold build.
 The workflow uses Cargo's release profile and Tauri's custom protocol
 feature for the release cache. CI uses its own debug profiles.

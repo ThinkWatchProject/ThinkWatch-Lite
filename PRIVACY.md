@@ -89,10 +89,14 @@ The app also makes the following connections for its features:
 - **Updates:** it downloads release information and update files from GitHub.
   Homebrew installations also read the project's Homebrew tap. Automatic update
   checks can be disabled in **Settings › About**.
-- **Public pricing data:** the gateway downloads LiteLLM's public price list
-  from GitHub for local cost calculations. It does not send your prompts,
-  credentials, or usage records to look up a price. Automatic refresh can be
-  disabled in the pricing configuration.
+- **Public model data:** Core checks GitHub and models.dev for LiteLLM prices,
+  vendor model definitions and Dubias reference data. These downloads do not
+  include prompts, credentials or usage records. You can disable automatic
+  refresh in **Upstreams › Model data**.
+- **Model tests:** when you start a live fingerprint test, Core sends up to
+  three numeric prompts per selected provider. Providers may charge for these
+  requests. Pasted replies go to the connected Core for analysis without
+  calling an inference provider. Core does not send replies to Dubias.
 - **Optional sync:** when you enable sync, configuration, including credentials,
   is copied to the folder, WebDAV service, or S3-compatible storage you choose.
   Sync content is encrypted with your passphrase by default. Request history is
