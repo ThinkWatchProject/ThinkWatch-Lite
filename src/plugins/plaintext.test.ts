@@ -1,3 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { TooltipRoot } from "@/ui/tip";
+import { LogLines } from "./LogsDialog";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -31,12 +35,21 @@ describe("插件写的字只当纯文本", () => {
     expect(bad).toEqual([]);
   });
 
-  it("插件的名字、说明、日志经过 PluginText 画", () => {
+  it("插件列表的名字和说明都标出不可见字符", () => {
     const page = readFileSync("src/plugins/PluginsPage.tsx", "utf8");
     // 列表上的名字和说明（默认插件换成界面语言之后的那一份，见 `defaults.ts`）
     expect(page).toMatch(/<PluginText\s+text=\{w\.name\}/);
     expect(page).toMatch(/<PluginText\s+text=\{w\.description\}/);
-    const logs = readFileSync("src/plugins/LogsDialog.tsx", "utf8");
-    expect(logs).toMatch(/<PluginText\s+text=\{l\.text\}/);
+  });
+
+  it("日志不解析 HTML，并把改变文字方向的控制字符标出来", () => {
+    const lines = createElement(LogLines, {
+      bare: true,
+      logs: [{ at_ms: 0, request_id: null, hook: "request", level: "log", text: "<b>name</b>\u202efile" }],
+    });
+    const html = renderToStaticMarkup(createElement(TooltipRoot, { children: lines }));
+    expect(html).toContain("&lt;b&gt;name&lt;/b&gt;");
+    expect(html).not.toContain("\u202e");
+    expect(html).toContain("U+202E");
   });
 });

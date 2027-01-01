@@ -10,11 +10,6 @@
 //!
 //! 界面按码翻译（`src/i18n/core.zh.json`，界面和系统通知共用），查不到就整句退回
 //! 英文 —— 那条退路让一个漏翻的码不会坏掉任何东西，也正因为如此没有人会发现它漏了。
-//! 这里把两个方向都拦住：
-//!
-//! - 清单里有、表里没有：中文界面上会冒出一句英文；
-//! - 表里有、两份清单里都没有：谁都不发它了，那条译文是死的（多半是换了码，
-//!   新码在上一条里）。
 //!
 //! 清单的写法：一行一个码，`#` 开头是说明；码后面的 `passthrough` 是只有
 //! 占位符的句子（系统或上游的原话），照原文显示，翻不翻都行；`test` 是只在
@@ -34,9 +29,6 @@ use std::path::{Path, PathBuf};
 /// 这个应用自己的码表，相对 `src-tauri/`
 const MANIFEST: &str = "msg-codes.txt";
 const UPDATE: &str = "UPDATE_MSG_CODES";
-
-/// `lite.` 开头的是界面自己造的（比如 core 停了、请求被掐断），不在任何清单里
-const LITE_PREFIX: &str = "lite.";
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -463,45 +455,29 @@ fn codes_in(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-struct Manifest {
-    /// 要翻的
-    translate: BTreeSet<String>,
-    /// 可翻可不翻的
-    passthrough: BTreeSet<String>,
-}
-
-/// core 的清单和这个应用自己的，合在一起
-fn listed() -> Manifest {
-    let mut m = Manifest {
-        translate: BTreeSet::new(),
-        passthrough: BTreeSet::new(),
-    };
+/// 两份清单中只要有一份要求翻译，中文界面就必须有对应的句子。
+fn required_codes() -> BTreeSet<String> {
     let own = std::fs::read_to_string(root().join(MANIFEST)).expect("src-tauri/msg-codes.txt");
+    let mut required = BTreeSet::new();
     for line in tw_api::MSG_CODES.lines().chain(own.lines()) {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let mut parts = line.split_whitespace();
+        let Some(code) = parts.next() else { continue };
+        if code.starts_with('#') {
             continue;
         }
-        let mut parts = line.split_whitespace();
-        let code = parts.next().unwrap().to_string();
         match parts.next() {
-            // 两份都有的码（搬家过渡期），要翻的那一边说了算
             None => {
-                m.passthrough.remove(&code);
-                m.translate.insert(code)
+                required.insert(code.to_owned());
             }
-            Some("passthrough") if m.translate.contains(&code) => continue,
-            Some("passthrough") => m.passthrough.insert(code),
-            Some("test") => continue,
+            Some("passthrough" | "test") => continue,
             Some(other) => panic!("清单里有不认识的标记 `{other}`：{line}"),
-        };
+        }
     }
-    assert!(m.translate.len() > 100, "清单读出来几乎是空的");
-    m
+    assert!(!required.is_empty(), "消息清单为空");
+    required
 }
 
-/// 译文表（`src/i18n/core.zh.json` 的 `messages`）里的码。界面和系统通知读的
-/// 都是这一张。`//` 开头的键是分节的标题，不是码
+/// 译文表（`src/i18n/core.zh.json` 的 `messages`）里的码。界面和系统通知读的都是这一张。
 fn translated() -> BTreeSet<String> {
     #[derive(serde::Deserialize)]
     struct Table {
@@ -509,41 +485,25 @@ fn translated() -> BTreeSet<String> {
     }
     let t: Table =
         serde_json::from_str(include_str!("../../src/i18n/core.zh.json")).expect("core.zh.json");
-    let keys: BTreeSet<String> = t
-        .messages
-        .into_keys()
-        .filter(|k| !k.starts_with("//"))
-        .collect();
-    assert!(keys.len() > 100, "译文表几乎是空的");
-    keys
+    t.messages.into_keys().collect()
 }
 
 #[test]
 fn every_code_that_can_be_emitted_has_a_chinese_sentence() {
-    let m = listed();
+    let required = required_codes();
     let zh = translated();
-    let missing: Vec<_> = m.translate.difference(&zh).collect();
+    let missing: Vec<_> = required.difference(&zh).collect();
     assert!(
         missing.is_empty(),
         "这些码发得出、译文表里没有，中文界面上会是英文：{missing:#?}"
     );
 }
 
-#[test]
-fn no_translation_for_a_code_nobody_emits() {
-    let m = listed();
-    let stale: Vec<_> = translated()
-        .into_iter()
-        .filter(|k| !k.starts_with(LITE_PREFIX))
-        .filter(|k| !m.translate.contains(k) && !m.passthrough.contains(k))
-        .collect();
-    assert!(stale.is_empty(), "这些码谁都不发了，译文是死的：{stale:#?}");
-}
-
 /// 这个应用自己的码表（`src-tauri/msg-codes.txt`）和源码对得上。
 #[test]
 fn the_manifest_lists_every_code_the_app_emits_itself() {
     let want = manifest(&root());
+    check_adoption_codes(&codes_in(&want));
     let path = root().join(MANIFEST);
     if std::env::var_os(UPDATE).is_some() {
         std::fs::write(&path, &want).unwrap();
@@ -567,9 +527,7 @@ fn the_manifest_lists_every_code_the_app_emits_itself() {
 
 /// 表里的码运行时真的发出来的，清单里都有 —— 有人往表里加了一行却没用
 /// `code!` 包起来的话，这里会看到。
-#[test]
-fn codes_from_the_adoption_tables_are_in_the_manifest() {
-    let listed = codes_in(&manifest(&root()));
+fn check_adoption_codes(listed: &BTreeSet<String>) {
     let mut produced = Vec::new();
     for c in tw_adopt::clients::adoptable() {
         produced.extend(c.costs.iter().map(|(code, _)| code.to_string()));

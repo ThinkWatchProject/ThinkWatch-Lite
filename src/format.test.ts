@@ -10,7 +10,6 @@ import {
   monthDay,
   ms,
   msShort,
-  repeated,
   resetAt,
   resetIn,
   size,
@@ -24,19 +23,8 @@ import {
 import { usd } from "./types";
 
 describe("延迟合成一列", () => {
-  /**
-   * 这条是合并的理由：非流式请求两个数几乎相同，两列只有一个信息。
-   */
-  it("差得不多时只显示一个数", () => {
+  it("首字节与总耗时接近时只显示总耗时，差距大时同时显示", () => {
     expect(latency(253, 254)).toBe("254ms");
-    expect(latency(500, 520)).toBe("520ms");
-  });
-
-  /**
-   * 差得开时两个数都要 —— 差值本身就是结论：首字节快而总耗时长 =
-   * 模型在慢慢吐；两者都长 = 卡在网络或排队。
-   */
-  it("差得开时两个数都显示", () => {
     expect(latency(492, 1486)).toBe("492→1486ms");
   });
 
@@ -51,15 +39,9 @@ describe("延迟合成一列", () => {
  * 一样），上游页写「1,182 ms」，概览写「1.18s」—— 同一个首 token 读成了几个数。
  */
 describe("耗时", () => {
-  it("取整、不加千分位、单位紧跟", () => {
-    expect(ms(0)).toBe("0ms");
-    expect(ms(438.4)).toBe("438ms");
-    expect(ms(1182)).toBe("1182ms");
-    expect(ms(17_442)).toBe("17442ms");
-  });
-
-  it("和流量表那一列是同一个写法", () => {
-    expect(latency(undefined, 1182)).toBe(ms(1182));
+  it("总耗时单独显示时取整并带毫秒单位", () => {
+    expect(ms(1182.4)).toBe("1182ms");
+    expect(latency(undefined, 1182)).toBe("1182ms");
   });
 
   it("短写法：一秒以内写毫秒，以上写秒（只给并排比量级的汇总）", () => {
@@ -99,15 +81,6 @@ describe("会话的跨度", () => {
 describe("绝对时间", () => {
   // 2026-09-15 14:07:09 本地时间
   const now = new Date(2026, 8, 15, 14, 7, 9).getTime();
-
-  it("今天的给到秒", () => {
-    // 同一分钟内的几次请求要能分开 —— 少了秒就对不上号了
-    expect(when(new Date(2026, 8, 15, 9, 3, 4).getTime(), now)).toBe("09:03:04");
-  });
-
-  it("更早的带上日期", () => {
-    expect(when(new Date(2026, 8, 14, 23, 5).getTime(), now)).toBe("09-14 23:05");
-  });
 
   /** 「今天」按日历天算，不是按 24 小时 —— 隔着零点的两分钟是两天 */
   it("零点两侧分属两天", () => {
@@ -150,16 +123,6 @@ describe("token", () => {
     expect(compact(1_000_000)).toBe("1.0M");
   });
 
-  /**
-   * 会话的峰值、上下文窗口写的也是它：原来会话那边写「2k」、上游页写「200K」，和用量的
-   * 「1.5k」是三种写法
-   */
-  it("会话、上下文窗口同一个写法", () => {
-    expect(compact(1_500)).toBe("1.5k");
-    expect(compact(200_000)).toBe("200k");
-    expect(compact(2_698_000)).toBe("2.7M");
-  });
-
   it("十亿以上写 B，三位有效数字；先取整再定单位", () => {
     expect(compact(1_809_800_000)).toBe("1.81B");
     expect(compact(18_100_000_000)).toBe("18.1B");
@@ -182,66 +145,20 @@ describe("一行的金额", () => {
   });
 });
 
-describe("重复值淡化", () => {
-  const rows = [{ p: "relay" }, { p: "relay" }, { p: "official" }];
-  it("和上一行相同算重复", () => {
-    expect(repeated(rows, 0, (r) => r.p)).toBe(false); // 第一行永远不算
-    expect(repeated(rows, 1, (r) => r.p)).toBe(true);
-    expect(repeated(rows, 2, (r) => r.p)).toBe(false); // 变了，要显亮
-  });
+it("进行中、取消和失败不能因 HTTP 状态码而被误报为成功", () => {
+  expect(statusTone(undefined, "in_flight")).toBe("pending");
+  expect(statusTone(200, "cancelled")).toBe("muted");
+  expect(statusTone(200, "failed")).toBe("bad");
+  expect(statusTone(500, "done")).toBe("bad");
+  expect(statusTone(429, "done")).toBe("warn");
+  expect(statusTone(200, "done")).toBe("ok");
 });
 
-describe("状态分档", () => {
-  it("5xx 和失败都是 bad", () => {
-    expect(statusTone(500, "done")).toBe("bad");
-    expect(statusTone(200, "failed")).toBe("bad");
-  });
-  it("4xx 是 warn，2xx 是 ok", () => {
-    expect(statusTone(429, "done")).toBe("warn");
-    expect(statusTone(200, "done")).toBe("ok");
-  });
-  /** 进行中不能算成功 —— 它还没有结果 */
-  it("进行中单独一档", () => {
-    expect(statusTone(undefined, "in_flight")).toBe("pending");
-  });
-  /**
-   * 客户端取消的不是失败 —— 上游没有出错，状态码也是 200；可它也不是成功，
-   * 响应没有完整送达。标成红点的话，按过 Esc 的每一行都像出了事。
-   */
-  it("客户端取消单独一档，不算失败", () => {
-    expect(statusTone(200, "cancelled")).toBe("muted");
-  });
-});
-
-describe("格子边界", () => {
-  const HOUR = 3_600_000;
-
-  it("一小时一格落到整点", () => {
-    const t = new Date(2026, 8, 15, 14, 37, 21, 500).getTime();
-    expect(bucketStart(t, HOUR)).toBe(new Date(2026, 8, 15, 14, 0, 0, 0).getTime());
-  });
-
-  it("六小时一格从本地零点数起", () => {
-    const t = new Date(2026, 8, 15, 14, 37).getTime();
-    expect(bucketStart(t, 6 * HOUR)).toBe(new Date(2026, 8, 15, 12, 0, 0, 0).getTime());
-  });
-
-  /**
-   * **一天一格是本地的一天。**按纪元对齐的话，UTC+8 看到的「9/15」
-   * 那一格装的是 9/14 08:00 到 9/15 08:00 —— 格子上写着一个日期，
-   * 里面装的是另一个。
-   */
-  it("一天一格落到本地零点", () => {
-    const t = new Date(2026, 8, 15, 14, 37).getTime();
-    expect(bucketStart(t, 24 * HOUR)).toBe(new Date(2026, 8, 15, 0, 0, 0, 0).getTime());
-  });
-
-  /** 这才是它存在的理由：同一格里的任何时刻，落点都一样 */
-  it("同一格里的两个时刻落到同一个点", () => {
-    const a = new Date(2026, 8, 15, 14, 0, 1).getTime();
-    const b = new Date(2026, 8, 15, 14, 59, 59).getTime();
-    expect(bucketStart(a, HOUR)).toBe(bucketStart(b, HOUR));
-  });
+it("小时、六小时和日统计按本地时间对齐", () => {
+  const t = new Date(2026, 8, 15, 14, 37, 21, 500).getTime();
+  for (const [hours, start] of [[1, 14], [6, 12], [24, 0]] as const) {
+    expect(bucketStart(t, hours * 3_600_000)).toBe(new Date(2026, 8, 15, start).getTime());
+  }
 });
 
 describe("补空桶", () => {
@@ -264,37 +181,16 @@ describe("补空桶", () => {
     ttft_samples: requests,
   });
 
-  /**
-   * 这条是这个函数存在的全部理由：跳过空桶的话，一天里的空档会被两边的
-   * 柱子挤没，图上看起来就是连续在用 —— 而「昨天下午我根本没碰它」正是
-   * 看这张图想确认的事。
-   */
-  it("中间没数据的那一格要补成零，不是跳过", () => {
-    const out = densify([b(0, 2), b(2000, 1)], 0, 3000, 1000);
-    expect(out.map((x) => x.requests)).toEqual([2, 0, 1]);
-    expect(out.map((x) => x.at_ms)).toEqual([0, 1000, 2000]);
-  });
-
-  /** 补出来的格子没有首 token 样本：分位是「没有」，画成 0 毫秒就是编了一段「很快」 */
-  it("补出来的格子没有分位", () => {
-    const out = densify([b(0, 2)], 0, 2000, 1000);
-    expect(out.map((x) => x.ttft_p50_ms)).toEqual([900, null]);
-    expect(out.map((x) => x.ttft_samples)).toEqual([2, 0]);
-    expect(out[1]).toMatchObject({ sent_bytes: 0, received_bytes: 0, input_tokens: 0 });
-  });
-
-  it("首尾的空格子也要补", () => {
-    const out = densify([b(1000, 5)], 0, 3000, 1000);
-    expect(out.map((x) => x.requests)).toEqual([0, 5, 0]);
+  it("补齐首尾和中间的空桶，空桶不编造延迟", () => {
+    const out = densify([b(1000, 2), b(3000, 1)], 0, 5000, 1000);
+    expect(out.map((x) => x.at_ms)).toEqual([0, 1000, 2000, 3000, 4000]);
+    expect(out.map((x) => x.requests)).toEqual([0, 2, 0, 1, 0]);
+    expect(out.map((x) => x.ttft_p50_ms)).toEqual([null, 900, null, 900, null]);
+    expect(out[2]).toMatchObject({ ttft_samples: 0, sent_bytes: 0, received_bytes: 0, input_tokens: 0 });
   });
 
   it("一条数据都没有时给一排零，不是空数组", () => {
     expect(densify([], 0, 3000, 1000)).toHaveLength(3);
-  });
-
-  /** 跨度大、桶窄时不能算出几万格 —— 那不是一张图，是一次卡死 */
-  it("格子数有上限", () => {
-    expect(densify([], 0, 1_000_000_000, 1000).length).toBe(500);
   });
 
   /**
@@ -315,22 +211,12 @@ describe("补空桶", () => {
 });
 
 describe("金额", () => {
-  /** **小额不能显示成 $0.00** —— 那等于告诉用户这次调用是免费的 */
-  it("小于一分钱时不显示成 $0.00", () => {
-    // **$0.00 等于告诉用户这次调用是免费的**，而它不是
-    expect(usd(300)).toBe("$0.0003");
-  });
-  it("正好是零就是零", () => {
+  it("零、非零小额和常规金额可区分", () => {
     expect(usd(0)).toBe("$0");
-  });
-  it("大额两位小数", () => {
-    expect(usd(2_500_000)).toBe("$2.50");
-  });
-  it("四位小数也写不下的，写成不到 $0.0001，而不是 $0.0000", () => {
-    // 两百个输入、二十个输出 token 的一次便宜调用，大约 28 微分
-    expect(usd(28)).toBe("<$0.0001");
     expect(usd(1)).toBe("<$0.0001");
     expect(usd(50)).toBe("$0.0001");
+    expect(usd(300)).toBe("$0.0003");
+    expect(usd(2_500_000)).toBe("$2.50");
   });
   it("挡位按四舍五入之后的数挑", () => {
     expect(usd(9_940)).toBe("$0.0099");

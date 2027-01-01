@@ -196,6 +196,11 @@ export const CORE: { [N in WebviewEndpoint]: Handler<N> } = {
   UsageHistory: (req) => usageHistory(req),
 
   Pricing: () => pricing(unpricedModels()),
+  ModelData: () => [],
+  RefreshModelData: refuse,
+  Fingerprint: refuse,
+  FingerprintQuote: refuse,
+  FingerprintRun: refuse,
   RefreshPricing: refuse,
   SetPricingAutoUpdate: refuse,
   QueryPrice: (req) => {

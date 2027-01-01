@@ -5,7 +5,9 @@ import { ExportDialog } from "@/backup/ExportDialog";
 import { useImport } from "@/backup/useImport";
 import { ShareDialog } from "./ShareDialog";
 import type { ConfigFocus } from "@/configLocate";
-import { invalidate, type Resource } from "@/lib/resource";
+import { ModelDataPanel } from "./ModelData";
+import { modelDataText } from "./ModelData.i18n";
+import { invalidate, useResource, type Resource } from "@/lib/resource";
 import { useWriteQueue } from "@/lib/writeQueue";
 import { useNav, useNavParams } from "@/nav";
 import { Banner } from "@/ui/banner";
@@ -43,7 +45,7 @@ import { PriceSheetDialog, type PriceSheetDialogMode } from "./PriceSheetDialog"
 import { PriceSheetTable } from "./PriceSheetTable";
 import { ProxyDialog, type ProxyDialogMode } from "./ProxyDialog";
 import { ProxyTable, type ProxyCheck } from "./ProxyTable";
-import { LinkTestDialog, SpeedTestDialog, TestConnectionDialog } from "./TestDialogs";
+import { LinkTestDialog, ModelTestDialog, TestConnectionDialog } from "./TestDialogs";
 import { UpstreamDialog, type UpstreamDialogMode } from "./UpstreamDialog";
 import { formFromView, sheetPrefill, toInput } from "./upstreamForm";
 import { upstreamsPageText } from "./UpstreamsPage.i18n";
@@ -75,7 +77,7 @@ type DialogState =
   | { kind: "delete-upstream"; name: string }
   | { kind: "test"; name: string }
   | { kind: "link"; provider: string | null }
-  | { kind: "speed"; provider: string | null }
+  | { kind: "speed"; provider: string | null; fingerprint?: boolean }
   | { kind: "proxy"; mode: ProxyDialogMode }
   | { kind: "delete-proxy"; name: string }
   | { kind: "sheet"; mode: PriceSheetDialogMode }
@@ -88,7 +90,7 @@ type DialogState =
   | { kind: "export"; preselect: ItemRef[] };
 
 /**
- * 上游页：上游、别名、代理、价目表四个标签。
+ * 上游页：上游、别名、代理、模型数据四个标签。
  *
  * 上游、代理、价目表描述出站侧的三个方面 —— 请求发往哪个服务、经过哪条网络路径、
  * 按什么价格结算 —— 而代理和价目表只被上游引用，所以放在同一页里，引用关系在
@@ -156,6 +158,15 @@ export default function UpstreamsPage({
   const { stats, since } = useUpstreamStats();
   const health = useUpstreamHealth();
   const pricing = usePricingStatus(configVersion);
+  const dataText = useText(modelDataText);
+  const sources = useResource(tab === "pricing" ? "model-data" : null, api.modelData);
+  const reloadSources = sources.reload;
+  useEffect(() => {
+    if (tab !== "pricing") return;
+    const timer = window.setInterval(() => void reloadSources(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [tab, reloadSources]);
+
   useAccountQuotas(ov.providers, () => void stats.reload());
   const inFlight = useInFlight();
   const proxies = ov.proxies;
@@ -344,9 +355,17 @@ export default function UpstreamsPage({
   const refreshPrices = () =>
     updatePrices(async () => {
       try {
-        const r = await api.refreshPricing();
-        pricing.mutate(r.status);
-        notify.success(r.changed > 0 ? t.pricesUpdated(r.changed) : t.pricesCurrent);
+        const [r, rows] = await Promise.all([
+          api.refreshPricing().then((value) => { pricing.mutate(value.status); return value; }),
+          api.refreshModelData().then((data) => { sources.mutate(data); return data; }),
+        ]);
+        const prices = r.changed > 0 ? t.pricesUpdated(r.changed) : t.pricesCurrent;
+        const stale = rows.filter((row) => row.stale);
+        if (stale.length) {
+          notify.info(dataText.stale, stale.map((row) => row.id).join(", "));
+        } else {
+          notify.success(dataText.catalog + " · " + rows.length, prices);
+        }
       } catch (e) {
         void pricing.reload();
         throw e;
@@ -471,7 +490,7 @@ export default function UpstreamsPage({
                 {t.tabs.proxies} <Count n={proxies.length} />
               </TabsTrigger>
               <TabsTrigger value="pricing">
-                {t.tabs.pricing} <Count n={ov.price_sheets.length + 1} />
+                {t.tabs.pricing}
               </TabsTrigger>
             </TabsList>
           }
@@ -605,6 +624,14 @@ export default function UpstreamsPage({
         </TabsContent>
 
         <TabsContent value="pricing" className="flex flex-col gap-3 pt-4">
+          <ModelDataPanel onTest={() => setDialog({ kind: "speed", provider: null, fingerprint: true })} rows={sources.data ?? undefined} failed={!!sources.error}
+            auto={autoUpdate ?? pricing.data?.auto_update ?? true} />
+          <div className="mt-2 border-t pt-4">
+            <h3 className="text-sm font-semibold">{dataText.prices} <Count n={ov.price_sheets.length + 1} /></h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {(autoUpdate ?? pricing.data?.auto_update ?? true) ? dataText.priceInfo : dataText.disabled}
+            </p>
+          </div>
           <PricingNotices
             ov={ov}
             status={pricing}
@@ -675,7 +702,7 @@ export default function UpstreamsPage({
         <LinkTestDialog ov={ov} provider={dialog.provider} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "speed" && (
-        <SpeedTestDialog ov={ov} preselect={dialog.provider} onClose={() => setDialog(null)} />
+        <ModelTestDialog fingerprint={dialog.fingerprint} ov={ov} preselect={dialog.provider} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "proxy" && (
         <ProxyDialog

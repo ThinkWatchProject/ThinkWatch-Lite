@@ -90,3 +90,57 @@ test("provider connection keeps the auth header beside the network settings and 
   expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await expect(dialog.getByRole("button", { name: "下一步" })).toBeInViewport({ ratio: 1 });
 });
+
+test("model data and live fingerprints share the model test dialog without spending on open", async ({ page }) => {
+  await page.goto("/scripts/shots/index.html?scene=upstreams&lang=zh");
+  await page.waitForFunction(() => window.__shot?.state === "ready");
+  const provider = await page.locator("tr[data-reorder-scope]").first().getAttribute("data-row");
+  await page.evaluate((provider) => {
+    const w = window as unknown as {
+      sent: number[];
+      __TAURI_INTERNALS__: { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> };
+    };
+    w.sent = [];
+    const invoke = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = async (cmd, args) => {
+      const req = args?.req as { expected: number };
+      if (cmd === "call") {
+        switch (args?.endpoint) {
+          case "ModelData":
+            return [{ id: "dubias", models: 90, version: "2026-12-30", checked: null, stale: false }];
+          case "SpeedQuote":
+          case "FingerprintQuote":
+            return { items: [{ provider, input_tokens: 128, max_output_tokens: 8192, cost_micros: 10000 }], total_micros: 10000, pricing_date: "2027-01-01" };
+          case "FingerprintRun":
+            w.sent.push(req.expected);
+            return { measurement: { ok: true }, sample: { expected: req.expected, text: "17,31" } };
+          case "Fingerprint":
+            return { status: "invalid", counts: [2], version: "2026-12-30", matches: [] };
+        }
+      }
+      return invoke(cmd, args);
+    };
+  }, provider);
+  await page.getByRole("button", {name: "模型测试", exact: true}).click();
+  const dialog = page.getByRole("dialog", { name: "模型测试" });
+  await expect(dialog.getByRole("button", {name: "推理测速"})).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", {name: "自动指纹"}).click();
+  const start = dialog.getByRole("button", {name: /开始指纹测试 · 3/});
+  await expect(start).toBeEnabled();
+  await expect(dialog.getByText("费用预估 · $0.030")).toBeInViewport();
+  const sent = () => page.evaluate(() => (window as unknown as {sent:number[]}).sent);
+  expect(await sent()).toEqual([]);
+  await start.click();
+  await expect(dialog.getByText(/数字不足/)).toBeVisible();
+  expect(new Set(await sent()).size).toBe(3);
+  await dialog.getByRole("button", {name: "手动粘贴"}).click();
+  await dialog.getByRole("textbox").first().fill("17,31");
+  await dialog.getByRole("button", {name: /分析指纹/}).click();
+  await expect(dialog.getByText(/数字不足/)).toBeVisible();
+  expect(await sent()).toHaveLength(3);
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", {name: "模型数据"}).click();
+  await expect(page.getByRole("row", {name: /Dubias/})).toContainText("90");
+  await page.getByRole("button", {name: "模型指纹测试"}).click();
+  await expect(dialog.getByRole("button", {name: "自动指纹"})).toHaveAttribute("aria-pressed", "true");
+});

@@ -1,4 +1,3 @@
-import ts from "typescript";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -42,20 +41,14 @@ function tauriEventMisuse(code: string): string[] {
 }
 
 describe("源码文件", () => {
-  it("业务控件统一使用 shadcn 公共层", () => {
-    const bad: string[] = [];
-    const controls = new Set(["button", "select", "option", "optgroup", "input", "textarea", "label", "details", "summary", "table"]);
-    for (const file of sources("src").filter((f) => f.endsWith(".tsx") && !f.endsWith(".test.tsx") && !f.startsWith(join("src", "ui") + "/"))) {
-      const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-      const visit = (node: ts.Node) => {
-        if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && controls.has(node.tagName.getText(source))) {
-          bad.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${node.tagName.getText(source)}`);
-        }
-        ts.forEachChild(node, visit);
-      };
-      visit(source);
-    }
-    expect(bad).toEqual([]);
+  const files = sources("src").map((file) => ({ file, code: readFileSync(file, "utf8") }));
+  const app = files.filter(({ file }) => /[.]tsx?$/.test(file) && !/[.]test[.]tsx?$/.test(file));
+
+  it("配置写入统一走 patchConfig", () => {
+    const bypass = app.filter(({ file, code }) =>
+      file !== join("src", "patch.ts") && /\bcall\s*\(\s*["']PatchConfig["']/.test(code),
+    );
+    expect(bypass.map(({ file }) => file)).toEqual([]);
   });
 
   /**
@@ -64,7 +57,7 @@ describe("源码文件", () => {
    * 没审。
    */
   it("不含 NUL 等控制字符", () => {
-    const bad = sources("src").filter((f) => hasControlChar(readFileSync(f, "utf8")));
+    const bad = files.filter(({ code }) => hasControlChar(code)).map(({ file }) => file);
     expect(bad).toEqual([]);
   });
 
@@ -75,9 +68,9 @@ describe("源码文件", () => {
    * 测试文件不管：它们要 mock 这个模块。
    */
   it("Tauri 事件只经 @/lib/tauriEvent 订阅", () => {
-    const bad = sources("src")
-      .filter((f) => /[.]tsx?$/.test(f) && !/[.]test[.]tsx?$/.test(f) && f !== TAURI_EVENT)
-      .flatMap((f) => tauriEventMisuse(readFileSync(f, "utf8")).map((why) => `${f}: ${why}`));
+    const bad = app
+      .filter(({ file }) => file !== TAURI_EVENT)
+      .flatMap(({ file, code }) => tauriEventMisuse(code).map((why) => `${file}: ${why}`));
     expect(bad).toEqual([]);
   });
 

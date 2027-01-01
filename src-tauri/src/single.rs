@@ -765,13 +765,15 @@ mod tests {
         );
     }
 
-    /// 让位的一方要在请求的一方放弃之前走完；等请求之外还要留出停 core 的时间
-    #[test]
-    fn the_running_side_finishes_before_the_requester_gives_up() {
-        assert!(STEP_ASIDE_LIMIT < WAIT_LIMIT);
-        assert!(STOP_BUDGET < STEP_ASIDE_LIMIT);
-        assert!(STEP_ASIDE_LIMIT - STOP_BUDGET >= crate::updater::DRAIN_LIMIT);
-    }
+    // 让位的一方要在请求方放弃之前退出，还要留出停 core 的时间。
+    const _: () = {
+        assert!(STEP_ASIDE_LIMIT.as_nanos() < WAIT_LIMIT.as_nanos());
+        assert!(STOP_BUDGET.as_nanos() < STEP_ASIDE_LIMIT.as_nanos());
+        assert!(
+            STOP_BUDGET.as_nanos() + crate::updater::DRAIN_LIMIT.as_nanos()
+                <= STEP_ASIDE_LIMIT.as_nanos()
+        );
+    };
 
     #[test]
     fn names_follow_the_plugin() {
