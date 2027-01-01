@@ -17,4 +17,4 @@ They are used only to identify the corresponding services and applications
 and do not imply endorsement.
 
 Numeric reference data from Ikaleio / Dubias is distributed under the MIT
-License. See src/upstreams/dubias-license.txt for the full notice.
+License. See public/licenses/dubias.txt for the full notice.
