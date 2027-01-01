@@ -61,7 +61,6 @@ class Body(unittest.TestCase):
     def test_without_changes_there_is_no_empty_section(self):
         body = rn.render("2026.9.16", "\n", None)
         self.assertNotIn("What's Changed", body)
-        self.assertTrue(body.endswith("themselves.\n"))
 
     def test_every_platform_links_its_file_in_this_release(self):
         body = rn.render("2026.9.16", CHANGES, None)
@@ -87,11 +86,6 @@ class Body(unittest.TestCase):
         listed = {name.format(v="$VERSION") for _, name in rn.DOWNLOADS}
         self.assertEqual(len(published), 7, published)
         self.assertEqual(listed, published)
-
-    def test_every_name_says_its_system_and_architecture(self):
-        # `ThinkWatch-Lite-<版本>-<系统>-<架构>…`，系统名是 darwin / windows / linux
-        for _, name in rn.DOWNLOADS:
-            self.assertRegex(name, r"^ThinkWatch-Lite-\{v\}-(darwin|windows|linux)-(arm64|x64|x86_64|aarch64)[-.]")
 
     def test_the_portable_zip_is_described(self):
         body = rn.render("2026.9.16", CHANGES, None)

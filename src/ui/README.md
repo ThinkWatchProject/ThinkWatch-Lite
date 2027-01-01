@@ -142,7 +142,7 @@ Table rows are 36px (`h-9`), toolbar controls 28px, form fields 32px.
 ### Type scale
 
 Six levels, named by purpose. Never use `text-xs`/`text-sm`/`text-[12px]` outside
-`src/ui` (`copy.test.ts` enforces it).
+`src/ui`.
 
 | Class | Size | Use |
 | --- | --- | --- |

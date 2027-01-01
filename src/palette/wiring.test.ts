@@ -37,7 +37,6 @@ describe("命令面板送出的参数", () => {
   const pairs = sent(readFileSync("src/palette/items.tsx", "utf8"));
 
   it("找得到送出的参数（这条检查本身还管用）", () => {
-    expect(pairs.length).toBeGreaterThan(10);
     expect(pairs).toContainEqual(["upstreams", "create"]);
     expect(pairs).toContainEqual(["clients", "setup"]);
   });

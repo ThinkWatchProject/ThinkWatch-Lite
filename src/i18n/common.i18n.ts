@@ -1,7 +1,7 @@
 import { messages } from "./index";
 
 /**
- * 到处都用的几个词。**同一个动作只有一种说法**（见 copy.test.ts），所以它们
+ * 到处都用的几个词。**同一个动作只有一种说法**，所以它们
  * 只在这里写一次。
  */
 export const commonText = messages(

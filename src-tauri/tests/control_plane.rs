@@ -215,22 +215,15 @@ async fn the_event_stream_goes_through_the_handshake_too() {
     let core = Core::start();
     core.wait_ready().await;
 
-    let opened = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let o = opened.clone();
     let c = core.ok();
-    // 流是长连接，不会自己结束 —— 给它一点时间把头发出去、把响应收回来
-    let _ = tokio::time::timeout(
-        Duration::from_secs(10),
-        c.subscribe_events(
-            move || o.store(true, std::sync::atomic::Ordering::SeqCst),
-            |_| {},
-        ),
-    )
-    .await;
-    assert!(
-        opened.load(std::sync::atomic::Ordering::SeqCst),
-        "事件流没开起来"
-    );
+    let (opened, ready) = tokio::sync::oneshot::channel();
+    // 握手成功时回调会立即通知。十秒只用来兜住卡死的连接。
+    let stream = c.subscribe_events(|| opened.send(()).unwrap(), |_| {});
+    tokio::select! {
+        result = stream => panic!("事件流提前结束：{result:?}"),
+        result = ready => result.expect("事件流没开起来"),
+        _ = tokio::time::sleep(Duration::from_secs(10)) => panic!("事件流握手超时"),
+    }
 }
 
 /// 换钥匙（`twcore control-key --rotate`）之后，**下一条连接就用新的**：桌面端每次

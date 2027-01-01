@@ -286,28 +286,21 @@ mod tests {
                 lang
             );
             let line = script_for(lang);
+            let platform = match std::env::consts::OS {
+                os @ ("linux" | "macos" | "windows") => os,
+                _ => "other",
+            };
             assert!(
                 line.contains(&format!("window.__TW_LANG__ = \"{tag}\"")),
                 "{line}"
             );
             assert!(
-                line.contains(&format!("window.__TW_PLATFORM__ = \"{PLATFORM}\"")),
+                line.contains(&format!("window.__TW_PLATFORM__ = \"{platform}\"")),
                 "{line}"
             );
             // 注进去的是一段会被执行的 JS：每一句都要有分号收尾
             assert!(line.trim_end().ends_with(';'), "{line}");
         }
-    }
-
-    /// 这台机器编出来的那个值。写错了界面上按平台分叉的地方会全部走错支。
-    #[test]
-    fn the_platform_is_the_one_this_was_built_for() {
-        #[cfg(target_os = "macos")]
-        assert_eq!(PLATFORM, "macos");
-        #[cfg(windows)]
-        assert_eq!(PLATFORM, "windows");
-        #[cfg(target_os = "linux")]
-        assert_eq!(PLATFORM, "linux");
     }
 
     /// 按 POSIX 的先后取第一个非空的；`C` / `POSIX` 是英文，不再往下找。

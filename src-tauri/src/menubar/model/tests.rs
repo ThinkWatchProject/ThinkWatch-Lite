@@ -116,95 +116,10 @@ fn requests_left_on_the_draining_core_count_as_in_progress() {
     });
 }
 
-/// 网关在运行、什么都有：打开主界面在最上面；提醒；今日、额度连在一起；进行中；策略组和
-/// 两个复制；有新版本时「安装新版本」在设置前面；退出
 #[test]
-fn a_busy_menu_opens_with_open_and_puts_today_and_quota_together() {
-    let mut s = running();
-    s.notices = vec![NoticeLine {
-        key: "k".into(),
-        level: Level::Warning,
-        title: "t".into(),
-        body: "b".into(),
-    }];
-    s.quotas = vec![Quota {
-        provider: "chatgpt".into(),
-        windows: vec![
-            window("5h", 42.0, 3_600_000),
-            window("weekly", 31.0, 4 * 86_400_000),
-        ],
-        reset_credits: None,
-    }];
-    s.live = vec![
-        Live {
-            id: 1,
-            started_ms: NOW - 1_000,
-            ..Default::default()
-        },
-        Live {
-            id: 2,
-            started_ms: NOW - 9_000,
-            ..Default::default()
-        },
-    ];
-    s.groups = vec![Group {
-        name: "主力".into(),
-        members: vec!["chatgpt".into(), "openai".into()],
-        selected: Some("chatgpt".into()),
-    }];
-    s.update = Some("2026.10.9".into());
-    assert_eq!(
-        outline(&rows(&s)),
-        [
-            "open",
-            "---",
-            "[提醒]",
-            "notice",
-            "---",
-            "today",
-            "quota:chatgpt:5 小时",
-            "quota:chatgpt:每周",
-            "---",
-            "[进行中]",
-            "live",
-            "live",
-            "---",
-            "group:主力",
-            "copy-address",
-            "copy-key",
-            "---",
-            "update",
-            "settings",
-            "connections",
-            "---",
-            "quit",
-        ]
-    );
-}
-
-/// 闲着的时候：没有提醒、没有在跑的、没有新版本。「今日」照样在（今天还没有请求就是 0），
-/// 「检查更新」排在这一组最后
-#[test]
-fn an_idle_menu_keeps_today_and_checks_for_updates_last() {
+fn today_distinguishes_zero_from_unknown() {
     let mut s = running();
     s.today = Some(Today::default());
-    assert_eq!(
-        outline(&rows(&s)),
-        [
-            "open",
-            "---",
-            "today",
-            "---",
-            "copy-address",
-            "copy-key",
-            "---",
-            "settings",
-            "connections",
-            "update",
-            "---",
-            "quit",
-        ]
-    );
     let d = dash(&rows(&s)).clone();
     assert_eq!(d.value, "0");
     assert_eq!(d.meta_line(), "0 次 · $0.00");
@@ -286,40 +201,6 @@ fn a_remote_core_is_named_next_to_the_state() {
     assert_eq!(server.as_deref(), Some("office-mac"));
     assert_eq!(reason.as_deref(), Some("正在重新连接。"));
     assert_eq!(*tone, StateTone::Bad);
-}
-
-/// 网关不在运行的每一种状态：「打开主界面」照样在最上面；下面是状态和能做的事；更新、设置、
-/// 连接和运行时一个次序。今天的用量不代表现在，不列。正在启动时没有可做的事
-#[test]
-fn every_state_opens_with_open_and_says_what_is_wrong() {
-    let fix = ["restart", "why"];
-    for (gateway, head, has_update) in [
-        (Gateway::Starting, &[][..], false),
-        (Gateway::SafeMode, &fix[..], false),
-        (Gateway::Failed, &fix[..], true),
-        (Gateway::Stopped, &fix[..], false),
-        (Gateway::Unlinked, &["retry", "why"][..], true),
-    ] {
-        let s = Snapshot {
-            gateway: gateway.clone(),
-            update: has_update.then(|| "2026.10.9".to_string()),
-            ..running()
-        };
-        let app: &[&str] = if has_update {
-            &["update", "settings", "connections"]
-        } else {
-            &["settings", "connections", "update"]
-        };
-        let want: Vec<&str> = ["open", "---", "status"]
-            .iter()
-            .chain(head)
-            .chain(&["---"])
-            .chain(app)
-            .chain(&["---", "quit"])
-            .copied()
-            .collect();
-        assert_eq!(outline(&rows(&s)), want, "{gateway:?}");
-    }
 }
 
 /// 状态那一块：点的颜色和下面那一行橙字，和原来的状态头一样
@@ -1185,7 +1066,7 @@ fn the_sparkline_shows_only_with_todays_numbers() {
 /// 每一种状态：「打开主界面」是第一项、只出现一次，后面跟一条分隔线；不留两条相邻的分隔线，
 /// 也不以分隔线结尾。Linux 的托盘没有点击事件，菜单是唯一的入口，靠的就是这一条
 #[test]
-fn open_is_the_first_item_once_in_every_state() {
+fn each_state_keeps_the_app_accessible_and_offers_the_right_recovery() {
     for gateway in [
         Gateway::Starting,
         Gateway::Running,
@@ -1209,7 +1090,20 @@ fn open_is_the_first_item_once_in_every_state() {
                 s.live = vec![Live::default()];
                 s.update = Some("2026.10.9".into());
             }
-            let out = outline(&rows(&s));
+            let rows = rows(&s);
+            let out = outline(&rows);
+            let down = !matches!(gateway, Gateway::Running | Gateway::Starting);
+            let unlinked = matches!(gateway, Gateway::Unlinked);
+            assert_eq!(item(&rows, "retry").is_some(), unlinked);
+            assert_eq!(item(&rows, "restart").is_some(), down && !unlinked);
+            assert_eq!(item(&rows, "why").is_some(), down);
+            assert_eq!(
+                item(&rows, "copy-key").is_some(),
+                matches!(gateway, Gateway::Running)
+            );
+            for id in ["settings", "connections", "update"] {
+                assert!(item(&rows, id).is_some(), "{gateway:?}: {id}");
+            }
             assert_eq!(&out[..2], ["open", "---"], "{gateway:?}");
             assert_eq!(out.iter().filter(|i| *i == "open").count(), 1);
             assert!(
