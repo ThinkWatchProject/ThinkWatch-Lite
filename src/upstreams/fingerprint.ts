@@ -3,9 +3,9 @@ import type { FingerprintReport, FingerprintSample } from "@/generated/tw-api";
 import { coreText } from "@/i18n/core.i18n";
 import { errorText } from "./labels";
 
-export function newSamples(): FingerprintSample[] {
+function questionSizes(): number[] {
   const start = Math.floor(Math.random() * 41);
-  return [0, 13, 27].map((offset) => ({ expected: 292 + (start + offset) % 41, text: "" }));
+  return [0, 13, 27].map((offset) => 292 + (start + offset) % 41);
 }
 
 export type Trial = {
@@ -24,14 +24,14 @@ export async function runFingerprintSuite(
   completed: (trial: Trial) => void,
   failure: string,
 ) {
-  const questions = newSamples();
+  const questions = questionSizes();
   let index = 0;
   for (const provider of providers) {
     const base = index;
     const replies: FingerprintSample[] = [];
     try {
       let error: string | undefined;
-      for (const { expected } of questions) {
+      for (const expected of questions) {
         if (signal.aborted) return;
         progress(provider, ++index);
         const r = await call("FingerprintRun", { provider, model, expected });
