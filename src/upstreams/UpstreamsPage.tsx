@@ -77,7 +77,7 @@ type DialogState =
   | { kind: "delete-upstream"; name: string }
   | { kind: "test"; name: string }
   | { kind: "link"; provider: string | null }
-  | { kind: "speed"; provider: string | null; fingerprint?: boolean }
+  | { kind: "speed"; provider: string | null }
   | { kind: "proxy"; mode: ProxyDialogMode }
   | { kind: "delete-proxy"; name: string }
   | { kind: "sheet"; mode: PriceSheetDialogMode }
@@ -624,7 +624,7 @@ export default function UpstreamsPage({
         </TabsContent>
 
         <TabsContent value="pricing" className="flex flex-col gap-3 pt-4">
-          <ModelDataPanel onTest={() => setDialog({ kind: "speed", provider: null, fingerprint: true })} rows={sources.data ?? undefined} failed={!!sources.error}
+          <ModelDataPanel onTest={() => setDialog({ kind: "speed", provider: null })} rows={sources.data ?? undefined} failed={!!sources.error}
             auto={autoUpdate ?? pricing.data?.auto_update ?? true} />
           <div className="mt-2 border-t pt-4">
             <h3 className="text-sm font-semibold">{dataText.prices} <Count n={ov.price_sheets.length + 1} /></h3>
@@ -702,7 +702,7 @@ export default function UpstreamsPage({
         <LinkTestDialog ov={ov} provider={dialog.provider} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "speed" && (
-        <ModelTestDialog fingerprint={dialog.fingerprint} ov={ov} preselect={dialog.provider} onClose={() => setDialog(null)} />
+        <ModelTestDialog ov={ov} preselect={dialog.provider} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "proxy" && (
         <ProxyDialog
