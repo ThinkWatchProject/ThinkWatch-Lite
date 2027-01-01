@@ -11,6 +11,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main, dev]
   pull_request:
@@ -29,9 +30,35 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Linux runs every test. Only skip pure parsers and presentation models
+  # on the other runners. New modules and all real-process tests still run.
+  NATIVE_TESTS: >-
+    not (kind(lib) and (
+    (package(=thinkwatch-lite) and test(/^(import_link|menubar::model|plugins::words)::tests::/))
+    or (package(=tw-adopt) and test(/^(json|toml|yaml)::tests::/))))
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      tree: ${{ steps.source.outputs.tree }}
+      reuse: ${{ steps.source.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/ci_reuse.py
+
   frontend:
+    needs: plan
+    if: "!cancelled() && needs.plan.outputs.reuse != 'true'"
     name: Frontend
     runs-on: ubuntu-latest
     steps:
@@ -69,6 +96,7 @@ jobs:
       - name: Release downloads recover from transient failures
         run: python3 scripts/github_download_test.py
       - run: python3 scripts/core_artifact_test.py
+      - run: python3 -B .github/ci_reuse_test.py
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -87,6 +115,8 @@ jobs:
         run: pnpm exec vite build
 
   browser:
+    needs: plan
+    if: "!cancelled() && needs.plan.outputs.reuse != 'true'"
     name: Browser interactions
     runs-on: ubuntu-24.04
     # Keep this image aligned with @playwright/test in pnpm-lock.yaml.
@@ -99,7 +129,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:ui
+      # Record the tested tree on the step, keeping the check name stable.
+      - name: Run browser tests · ${{ needs.plan.outputs.tree }}
+        run: pnpm test:ui
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -111,6 +143,8 @@ jobs:
   # and the three platform jobs below only compile and test. It needs no
   # build and no cache: rustfmt only reads the source.
   format:
+    needs: plan
+    if: "!cancelled() && needs.plan.outputs.reuse != 'true'"
     name: Rust format
     runs-on: ubuntu-latest
     steps:
@@ -121,6 +155,8 @@ jobs:
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
 
   rust:
+    needs: plan
+    if: "!cancelled() && needs.plan.outputs.reuse != 'true'"
     name: Rust (macOS)
     # macOS, Windows and Linux each get their own job: every platform has
     # `cfg` branches (menu bar, notifications, theme, login-shell env) that
@@ -166,7 +202,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/install_nextest.py universal-apple-darwin "$RUNNER_TEMP/nextest"
       - name: Test
-        run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci
+        run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci -E '${{ env.NATIVE_TESTS }}'
 
   # **这台机器上没有 unix socket。**控制面在那里落在回环端口上，凭据是唯一的
   # 门，而在这个任务出现之前，那一半从来没有被编译过 —— 一个 `#[cfg(windows)]`
@@ -175,6 +211,8 @@ jobs:
   # **只编、只测，不打包。**安装包在 release.yml 里打；改了打包流程，推一个
   # `rehearse/` 开头的分支先演练。这个任务钉住的是「编得过、测得过、连得上」。
   rust-windows:
+    needs: plan
+    if: "!cancelled() && needs.plan.outputs.reuse != 'true'"
     name: Rust (Windows)
     runs-on: windows-latest
     # **链接是这一档最慢的部分**，和 core 一样：不写调试信息就不用生成 PDB，rust-lld 也比
@@ -220,7 +258,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/install_nextest.py x86_64-pc-windows-msvc "$env:RUNNER_TEMP/nextest"
       - name: Test
-        run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci
+        run: cargo nextest run --manifest-path src-tauri/Cargo.toml --profile ci -E '${{ env.NATIVE_TESTS }}'
 
       # **绿色版会被放在 U 盘和网络共享上。**它的自更新靠「正在运行的 exe 能改名、
       # 腾出来的名字上能写新的」（`portable::swap_in`），上一步只在 NTFS 上证明过。
@@ -284,6 +322,8 @@ jobs:
   # **ubuntu-22.04，不是 latest。**发出去的包在 22.04 上编（glibc 2.35 是支持
   # 的底线），检查也在同一个系统上做。
   rust-linux:
+    needs: plan
+    if: "!cancelled() && needs.plan.outputs.reuse != 'true'"
     name: Rust (Linux)
     runs-on: ubuntu-22.04
     steps:

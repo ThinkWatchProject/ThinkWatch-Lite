@@ -19,7 +19,7 @@ runs:
         workspaces: src-tauri
         shared-key: release-${{ inputs.target }}
         cache-bin: false
-        save-if: ${{ inputs.warm == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        save-if: ${{ inputs.warm == 'true' && (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     # Use the same GTK and WebKit headers for warmup and release. Keep
     # xdg-utils out of the AppImage so the app uses the host's xdg-mime.
     - name: System libraries

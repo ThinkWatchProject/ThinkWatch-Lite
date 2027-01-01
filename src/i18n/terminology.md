@@ -20,7 +20,7 @@ and injects it before the page loads; see `src/i18n/index.ts` and
 - Words used everywhere (Cancel, Save, Delete, Close…) come from
   `commonText` in `src/i18n/common.i18n.ts`.
 - `src/i18n.test.ts` fails when a string or JSX text containing Chinese appears
-  anywhere else, and lists the files still waiting to be migrated.
+  outside translation files and the language module.
 - Rust: `tr!("中文", "English")` keeps both versions side by side.
 - Identifiers are not translated: model, upstream, route, key and group names,
   protocol names, file paths, config keys, HTTP status codes.
@@ -28,8 +28,7 @@ and injects it before the page loads; see `src/i18n/index.ts` and
 ## Chinese
 
 Written, declarative register. No first person, and the user is not
-addressed as 你. Costs are 费用. Details: `src/copy.test.ts` enforces the
-known colloquialisms.
+addressed as 你. Costs are 费用. Review wording against the terms below.
 
 ## English
 

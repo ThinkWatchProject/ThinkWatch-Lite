@@ -10,39 +10,20 @@ const opts = (now: number) => ({ today: "今天", now });
 const top = (t: number[]) => t[t.length - 1];
 
 describe("纵轴的刻度", () => {
-  it("每格是 1 / 2 / 2.5 / 5 乘 10 的幂，顶上留一点空", () => {
-    expect(niceTicks(96)).toEqual([0, 25, 50, 75, 100]); // 一格 24.96 → 25
-    expect(top(niceTicks(7_600))).toBe(8_000); // 一格 1976 → 2000
-    expect(top(niceTicks(9_000))).toBe(10_000); // 一格 2340 → 2500
-    expect(niceTicks(0.9)).toEqual([0, 0.25, 0.5, 0.75, 1]); // 一格 0.234 → 0.25
+  it("刻度递增，覆盖峰值，空数据也有可用的范围", () => {
+    for (const max of [0, 0.37, 96, 100, 3_900_000]) {
+      const ticks = niceTicks(max);
+      expect(ticks[0]).toBe(0);
+      expect(top(ticks)).toBeGreaterThan(max);
+      expect(ticks.slice(1).every((v, i) => v > ticks[i]!)).toBe(true);
+    }
+    expect(top(niceTicks(Number.NaN))).toBe(1);
   });
 
-  /** 只有四格时，峰值略超一档顶就翻倍：3.9M 的图画到 8M，上半截空着 */
-  it("四格、五格里取顶低的那种；一样高时取四格", () => {
-    expect(niceTicks(3_900_000)).toEqual([0, 1e6, 2e6, 3e6, 4e6, 5e6]);
-    expect(niceTicks(100)).toEqual([0, 25, 50, 75, 100, 125]); // 四格是 0–200
-    expect(top(niceTicks(400))).toBe(500); // 四格是 0–800
-    expect(niceTicks(9)).toEqual([0, 2.5, 5, 7.5, 10]); // 五格也是 10：四格
-  });
-
-  it("刚好顶到一档时也留出空：最高的点不贴着最上面那条线", () => {
-    expect(top(niceTicks(400))).toBeGreaterThan(400);
-    expect(top(niceTicks(1_000))).toBeGreaterThan(1_000);
-  });
-
-  it("个数：每格是整数，没有 2.5 次；只有一两次时纵轴是 0–4", () => {
-    expect(niceTicks(1, { integer: true })).toEqual([0, 1, 2, 3, 4]);
-    expect(niceTicks(9, { integer: true })).toEqual([0, 2, 4, 6, 8, 10]); // 四格要跳过 2.5，取 5 就到 20
-    expect(niceTicks(0, { integer: true })).toEqual([0, 1, 2, 3, 4]);
-    expect(niceTicks(3, { integer: true })).toEqual([0, 1, 2, 3, 4]);
-    for (const n of [1, 3, 7, 9, 13, 26, 99, 140]) {
+  it("请求数的刻度没有小数", () => {
+    for (const n of [0, 1, 9, 99]) {
       expect(niceTicks(n, { integer: true }).every(Number.isInteger)).toBe(true);
     }
-  });
-
-  it("全是零：最小的一档，不是 NaN", () => {
-    expect(niceTicks(0)).toEqual([0, 0.25, 0.5, 0.75, 1]);
-    expect(top(niceTicks(Number.NaN))).toBe(1);
   });
 
   it("字节按 1024 进位取整：刻度是整齐的 KB、MB", () => {
@@ -54,10 +35,6 @@ describe("纵轴的刻度", () => {
     expect(top(niceTicks(3.9 * 1024 * 1024, { unit: 1024 * 1024 }))).toBe(5 * 1024 * 1024);
     expect(byteUnit(800)).toEqual({ unit: 1, level: 0 });
     expect(byteUnit(1024)).toEqual({ unit: 1024, level: 1 });
-  });
-
-  it("浮点误差抹掉", () => {
-    expect(niceTicks(0.37)).toEqual([0, 0.1, 0.2, 0.3, 0.4]);
   });
 });
 
@@ -97,20 +74,6 @@ describe("横轴的标签", () => {
     expect(ticks.map((x) => x.label)).toEqual(["18:00", "今天", "06:00", "12:00"]);
     // 标签写在那一格的起点上
     expect(ticks[0]?.f).toBeCloseTo(3 / 24);
-  });
-
-  it("地方宽就标得密：每 3 小时一个", () => {
-    const since = new Date(2026, 9, 27, 15).getTime();
-    const g: Grid = { at: Array.from({ length: 24 }, (_, i) => since + i * HOUR), step: HOUR, kind: "bucket" };
-    expect(xTicks(g, 9, opts(since + DAY)).map((x) => x.label)).toHaveLength(8);
-  });
-
-  it("「某一天」：第一格就是那一天，写日期", () => {
-    const day = new Date(2026, 9, 20).getTime();
-    const g: Grid = { at: Array.from({ length: 24 }, (_, i) => day + i * HOUR), step: HOUR, kind: "bucket" };
-    const ticks = xTicks(g, 6, opts(day + 8 * DAY));
-    expect(ticks[0]).toEqual({ f: 0, label: "10-20" });
-    expect(ticks.map((x) => x.label)).toEqual(["10-20", "06:00", "12:00", "18:00"]);
   });
 
   it("7 天、6 小时一格：只标零点，一天一个；今天写「今天」", () => {

@@ -44,93 +44,37 @@ function open(...events: CoreEvent[]): InFlightRequest {
 }
 
 describe("从事件缝出一行", () => {
-  it("开始就带着模型", () => {
-    const rows = new Map<number, RequestRow>();
-    applyEvent(rows, started());
-    expect(rows.get(1)?.model).toBe("claude-sonnet-4-5");
-  });
-
-  /** 跑在 WebSocket 连接上的那一行说得出来：它不能单独中止（`abortable`） */
-  it("开始事件说得出是不是 WebSocket", () => {
-    const rows = new Map<number, RequestRow>();
-    applyEvent(rows, started({ method: "WS", path: "/v1/responses" }));
-    applyEvent(rows, started({ id: 2 }));
-    expect(rows.get(1)?.ws).toBe(true);
-    expect(rows.get(2)?.ws).toBeUndefined();
-  });
-
-  /** 会话是网关在开始的那一刻定的：正在跑的那一条已经在它的会话里，不用等落库 */
-  it("开始就带着会话", () => {
+  it("开始时区分普通请求和没有模型、会话的 WebSocket", () => {
     const rows = new Map<number, RequestRow>();
     applyEvent(rows, started({ session: "fp-1-1000000" }));
-    expect(rows.get(1)?.session).toBe("fp-1-1000000");
-    // 认不出会话的没有，不拿一个假的凑数
-    applyEvent(rows, started({ id: 2 }));
+    applyEvent(rows, started({ id: 2, method: "WS", path: "/v1/responses", model: "" }));
+    expect(rows.get(1)).toMatchObject({ model: "claude-sonnet-4-5", session: "fp-1-1000000" });
+    expect(rows.get(1)?.ws).toBeUndefined();
+    expect(rows.get(2)?.ws).toBe(true);
     expect(rows.get(2)?.session).toBeUndefined();
+    expect(rows.get(2)?.model).toBeUndefined();
   });
 
-  /** WebSocket 这类认不出模型的请求，core 发的是空串 —— 空串不是一个模型名 */
-  it("模型是空串时当作不知道", () => {
+  it("请求结束时只写上游报出的用量，金额等落库后补", () => {
     const rows = new Map<number, RequestRow>();
-    applyEvent(rows, started({ model: "" }));
-    expect(rows.get(1)?.model).toBeUndefined();
-  });
-
-  it("跑完之后接上用量", () => {
-    const rows = new Map<number, RequestRow>();
-    applyEvent(rows, started());
-    applyEvent(rows, {
+    const done = {
       kind: "request_finished",
-      id: 1,
       model: "claude-sonnet-4-5",
       status: 200,
       sent_bytes: 1_000,
       received_bytes: 4_096,
       duration_ms: 1_827,
-      usage: { input: 2_345, output: 463, cache_read: 0, cache_write: 0 },
-    });
-    expect(rows.get(1)?.inputTokens).toBe(2_345);
-    expect(rows.get(1)?.outputTokens).toBe(463);
-  });
-
-  /**
-   * 上游没报用量时**两个字段都不填**。填 0 的话，表上会出现一行
-   * `0→0`，而那说的是「这次没用 token」—— 一件没有发生过的事。
-   */
-  it("上游没报用量就不填，不是填零", () => {
-    const rows = new Map<number, RequestRow>();
+    } as const;
     applyEvent(rows, started());
-    applyEvent(rows, {
-      kind: "request_finished",
-      id: 1,
-      model: "claude-sonnet-4-5",
-      status: 200,
-      sent_bytes: 1_000,
-      received_bytes: 4_096,
-      duration_ms: 1_827,
-    });
-    expect(rows.get(1)?.inputTokens).toBeUndefined();
-    expect(rows.get(1)?.outputTokens).toBeUndefined();
-  });
-
-  /**
-   * 价钱**不在事件流里** —— 它是存储层落库时按价目表算的。刚跑完的
-   * 那一行必然没有金额，几秒后由 useRequests 回库里对账补上。
-   */
-  it("事件流给不出金额", () => {
-    const rows = new Map<number, RequestRow>();
-    applyEvent(rows, started());
-    applyEvent(rows, {
-      kind: "request_finished",
-      id: 1,
-      model: "claude-sonnet-4-5",
-      status: 200,
-      sent_bytes: 1_000,
-      received_bytes: 1,
-      duration_ms: 1,
-      usage: { input: 1, output: 1, cache_read: 0, cache_write: 0 },
-    });
+    applyEvent(rows, { ...done, id: 1, usage: { input: 2345, output: 463, cache_read: 0, cache_write: 0 } });
+    expect(rows.get(1)).toMatchObject({ inputTokens: 2345, outputTokens: 463 });
     expect(rows.get(1)?.costMicros).toBeUndefined();
+
+    applyEvent(rows, started({ id: 2 }));
+    applyEvent(rows, { ...done, id: 2 });
+    expect(rows.get(2)?.state).toBe("done");
+    expect(rows.get(2)?.inputTokens).toBeUndefined();
+    expect(rows.get(2)?.outputTokens).toBeUndefined();
   });
 
   /**

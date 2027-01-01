@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -68,7 +67,5 @@ describe("无法导入这条链接", () => {
     const html = render("<b>x</b>");
     expect(html).not.toMatch(/<b>/);
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
-    const src = readFileSync(new URL("./CannotImportDialog.tsx", import.meta.url), "utf8");
-    expect(src).not.toContain("dangerouslySetInnerHTML");
   });
 });

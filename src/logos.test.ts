@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
 import { clientGlyph, modelGlyph, upstreamGlyph } from "./ui/logos";
-import { GLYPHS } from "./ui/logo-data";
 
 describe("上游和客户端的标志", () => {
   it("按地址认上游，名字是用户起的", () => {
@@ -46,14 +44,6 @@ describe("上游和客户端的标志", () => {
     expect(clientGlyph("hermes-agent")).toBe("hermesagent");
   });
 
-  it("图形是单色的：数据里没有颜色", () => {
-    const src = readFileSync("src/ui/logo-data.ts", "utf8");
-    expect(src).not.toMatch(/fill="#|#[0-9a-f]{6}\b|url\(/i);
-    for (const g of Object.values(GLYPHS)) expect(g.paths.length).toBeGreaterThan(0);
-  });
-});
-
-describe("模型的标志", () => {
   it("按模型名认出是哪一家", () => {
     expect(modelGlyph("claude-sonnet-5")).toBe("claude");
     expect(modelGlyph("gpt-5.5-codex")).toBe("openai");

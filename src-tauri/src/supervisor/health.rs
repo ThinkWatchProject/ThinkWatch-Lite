@@ -85,20 +85,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_single_failure_is_not_a_verdict() {
-        // 探测失败一次可能只是赶上了别的什么。掐掉一个可能正在跑六分钟
-        // 的请求，理由不能这么薄。
+    fn only_the_third_and_subsequent_failures_report_wedged() {
         let mut h = HealthTracker::new();
         assert_eq!(h.on_fail(), Verdict::Degraded { consecutive: 1 });
         assert_eq!(h.on_fail(), Verdict::Degraded { consecutive: 2 });
-    }
-
-    #[test]
-    fn three_in_a_row_is() {
-        let mut h = HealthTracker::new();
-        h.on_fail();
-        h.on_fail();
-        assert_eq!(h.on_fail(), Verdict::Wedged);
+        for _ in 3..=5 {
+            assert_eq!(h.on_fail(), Verdict::Wedged);
+        }
     }
 
     #[test]
@@ -124,21 +117,6 @@ mod tests {
         assert_eq!(h.on_fail(), Verdict::Degraded { consecutive: 1 });
     }
 
-    #[test]
-    fn staying_wedged_keeps_reporting_wedged() {
-        // 判死之后继续探测失败，不该退回 Degraded。
-        let mut h = HealthTracker::new();
-        for _ in 0..3 {
-            h.on_fail();
-        }
-        assert_eq!(h.on_fail(), Verdict::Wedged);
-        assert_eq!(h.on_fail(), Verdict::Wedged);
-    }
-
-    #[test]
-    fn the_timeout_is_shorter_than_the_interval() {
-        // 否则探测会互相叠上，连续失败次数的语义就不是「连续 N 个周期」
-        // 而是别的什么了。
-        assert!(TIMEOUT < INTERVAL);
-    }
+    // 单次探测必须在下一轮之前结束。
+    const _: () = assert!(TIMEOUT.as_nanos() < INTERVAL.as_nanos());
 }
