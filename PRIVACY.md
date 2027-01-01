@@ -93,10 +93,10 @@ The app also makes the following connections for its features:
   vendor model definitions and Dubias reference data. These downloads do not
   include prompts, credentials or usage records. You can disable automatic
   refresh in **Upstreams › Model data**.
-- **Model tests:** when you start a live fingerprint test, Core sends up to
+- **Model tests:** when you start a fingerprint test, Core sends up to
   three numeric prompts per selected provider. Providers may charge for these
-  requests. Pasted replies go to the connected Core for analysis without
-  calling an inference provider. Core does not send replies to Dubias.
+  requests. The connected Core analyzes the replies and does not send
+  them to Dubias.
 - **Optional sync:** when you enable sync, configuration, including credentials,
   is copied to the folder, WebDAV service, or S3-compatible storage you choose.
   Sync content is encrypted with your passphrase by default. Request history is

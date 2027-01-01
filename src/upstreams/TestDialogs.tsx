@@ -1,5 +1,5 @@
 import { call } from "@/control";
-import { FingerprintForm, Ranking } from "./ModelData";
+import { Ranking } from "./ModelData";
 import { modelDataText } from "./ModelData.i18n";
 import { runFingerprintSuite, type Trial } from "./fingerprint";
 import { Label } from "@/ui/label";
@@ -241,19 +241,12 @@ export function LinkTestDialog({
   );
 }
 
-/**
- * 模型测试：测速每家发一次请求，自动指纹每家发三次，粘贴分析不调用上游。
- *
- * **按量计费。**开始之前必须先把费用预估摆出来 —— 预估和执行是两个接口，
- * 中间隔着用户点下「开始测速」。
- */
+/** 先显示报价，点击开始后才发起推理。指纹识别每家发三次，测速每家发一次。 */
 export function ModelTestDialog({
-  fingerprint,
   ov,
   preselect,
   onClose,
 }: {
-  fingerprint?: boolean;
   ov: Overview;
   /** 从某一行打开时只勾选那一家；从页头打开时勾选全部启用的上游 */
   preselect: string | null;
@@ -262,7 +255,7 @@ export function ModelTestDialog({
   const t = useText(testDialogsText);
   const common = useText(commonText);
   const labels = useText(modelDataText);
-  const [mode, setMode] = useState<"speed" | "live" | "manual">(fingerprint ? "live" : "speed");
+  const [mode, setMode] = useState<"live" | "speed">("live");
   const live = mode === "live";
   const calls = live ? 3 : 1;
   const requestQuote = live
@@ -311,7 +304,7 @@ export function ModelTestDialog({
   useEffect(() => {
     setQuote(null);
     setError(null);
-    if (!model || mode === "manual") return;
+    if (!model) return;
     let alive = true;
     setQuoting(true);
     requestQuote(model, [])
@@ -330,7 +323,7 @@ export function ModelTestDialog({
   const runnableKey = runnable.map((i) => i.provider).join("\n");
   useEffect(() => {
     setSelectedQuote(null);
-    if (!model || runnable.length === 0 || mode === "manual") {
+    if (!model || runnable.length === 0) {
       return;
     }
     if (items.every((i) => i.skipped || chosen.has(i.provider))) {
@@ -384,22 +377,19 @@ export function ModelTestDialog({
       <DialogContent className="flex max-h-[88vh] flex-col gap-4 sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle className="tw-title">{labels.modelTest}</DialogTitle>
-          <DialogDescription>{mode === "manual" ? labels.guide : live ? labels.liveGuide : t.speed.desc}</DialogDescription>
+          <DialogDescription>{live ? labels.liveGuide : t.speed.desc}</DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="group" aria-label={labels.modelTest}>
-          {(["speed", "live", "manual"] as const).map((value) => (
+          {(["live", "speed"] as const).map((value) => (
             <Button key={value} className="flex-1" variant={value === mode ? "outline" : "ghost"}
               size="sm" disabled={running} aria-pressed={mode === value}
               onClick={() => { if (value !== mode) { resetResults(); setQuote(null); setMode(value); } }}>
-              {value === "speed" ? t.speed.title : value === "live" ? labels.liveTab : labels.manual}
+              {value === "live" ? labels.liveTab : t.speed.title}
             </Button>
           ))}
         </div>
         <div className="-mx-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4">
-          <div hidden={mode !== "manual"}><FingerprintForm /></div>
-          {mode !== "manual" && <>
-
           <FormItem label={t.speed.model} htmlFor="speed-model">
             {models == null ? (
               <Skeleton role="status" aria-label={t.speed.loadingModels} className="h-8 w-full rounded-lg" />
@@ -576,36 +566,32 @@ export function ModelTestDialog({
               {trial.error && <p role="alert" className="text-sm text-destructive">{trial.error}</p>}
             </div>
           ))}
-          {live && <Note>{labels.note}</Note>}
-          </>}
         </div>
 
         <DialogError error={error} />
-        {mode !== "manual" && (
-          <DialogFooter>
-            {live && !progress && selectedQuote && (
-              <span className="mr-auto self-center tw-label">
-                {t.speed.estimate} · {selectedQuote.total_micros == null
-                  ? t.speed.totalUncalculable
-                  : usd(selectedQuote.total_micros * calls)}
-              </span>
-            )}
-            {live && progress && <span role="status" className="mr-auto self-center tw-label">{progress}</span>}
-            {running && live ? (
-              <Button variant="outline" onClick={() => { abort.current?.abort(); setProgress(labels.stopped); }}>
-                {labels.stop}
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={onClose}>
-                {results || trials.length ? common.close : common.cancel}
-              </Button>
-            )}
-            <Button onClick={run} pending={running} disabled={!selectedQuote || runnable.length === 0 || !model || quoting}>
-              {!running && <ZapIcon />}
-              {live ? labels.start + " · " + runnable.length * calls : results ? t.speed.again : t.speed.start}
+        <DialogFooter>
+          {live && !progress && selectedQuote && (
+            <span className="mr-auto self-center tw-label">
+              {t.speed.estimate} · {selectedQuote.total_micros == null
+                ? t.speed.totalUncalculable
+                : usd(selectedQuote.total_micros * calls)}
+            </span>
+          )}
+          {live && progress && <span role="status" className="mr-auto self-center tw-label">{progress}</span>}
+          {running && live ? (
+            <Button variant="outline" onClick={() => { abort.current?.abort(); setProgress(labels.stopped); }}>
+              {labels.stop}
             </Button>
-          </DialogFooter>
-        )}
+          ) : (
+            <Button variant="outline" onClick={onClose}>
+              {results || trials.length ? common.close : common.cancel}
+            </Button>
+          )}
+          <Button onClick={run} pending={running} disabled={!selectedQuote || runnable.length === 0 || !model || quoting}>
+            {!running && <ZapIcon />}
+            {live ? labels.start + " · " + runnable.length * calls : results ? t.speed.again : t.speed.start}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
